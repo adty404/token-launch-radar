@@ -6,26 +6,27 @@
 
 A token launch radar for make.fun's `token-radar-01` bounty. It reads a sealed DefiLlama snapshot, finds the protocols that record no token, ranks them by what a launch would be worth, and gives each one a farm plan with the cost and time of every step. Everything is computed from the snapshot's own figures; no protocol is named in the code.
 
-## The model (radar-peer-1)
+## The model (radar-fit-2)
 
-`implied value = TVL x peer multiple x growth x durability`
+`implied value = value if launched x token odds`
 
-- **Peer multiple**: what the market pays for a dollar of TVL in the same category, measured on the snapshot's 128 traded tokens (mcap / TVL, each clamped to 0.01x-10x, geometric mean). A thin category is shrunk toward its sector, and each sector toward all traded tokens, by n / (n + 4).
-- **Growth**: `(1 + clamp(change_7d, -50%, +100%))^0.5`, so half of a week's TVL move carries into the value.
-- **Durability**: `0.6 + 0.4 x min(days with no token, 730) / 730`: TVL held two years without a token incentive gets full weight.
-- A range around each value spans the sector peers' middle half.
+- **Value if launched**: a Huber-weighted ridge regression of ln(market cap) on ln(TVL), sector and 7-day TVL growth, fitted on the snapshot's 128 traded tokens. The TVL elasticity comes out at 0.56: doubling TVL multiplies market cap by about 1.47, which is why a flat multiple overvalues the largest protocols.
+- **Token odds**: a logistic ridge regression of "carries a token" over all 758 protocols, on ln(TVL), sector, time tracked (with a flag when no start date is on record) and 7-day growth. For a pre-token protocol it reads as the share of protocols like it that carry one.
+- **Every term is tested held out before it is kept.** Forward selection adds a candidate term only if it improves both of its fit's tests: leave-one-out median miss and rank correlation for value, 5-fold AUC and Brier score for odds. On this snapshot the value curve misses a held-out market cap by a median factor of 3.21, against 5.09 for one flat multiple and 4.48 for a category peer multiple; the odds reach a held-out AUC of 0.75 and a Brier score of 0.201, against 0.248 for the base rate. Time tracked and chain count fail the value test and are dropped; chain count fails the odds test.
+- **Ranges**: 100 seeded bootstrap refits of both fits give each row a 10th-90th percentile value range and a 5th-95th percentile rank range.
+- **Ledger**: every protocol in the snapshot is accounted for: 173 ranked, 128 with a traded token, 288 with a token on record but no market cap, 169 set aside with the reason.
 
-The board is the 40-protocol watchlist plus the pre-token protocols below its $50M floor that pass the same rule. Protocols that fail it (bridges, liquid staking, exchange products, version markers, an inferred DefiLlama parent, or a name shared with a protocol whose token is on record) are set aside with the reason, and traded tokens are shown apart as the peers that calibrate the multiples.
+The board is the 40-protocol watchlist plus the pre-token protocols below its $50M floor that pass the same rule. Protocols that fail it (bridges, liquid staking, exchange products, version markers, an inferred DefiLlama parent, or a name shared with a protocol whose token is on record) are set aside with the reason.
 
-Each farm plan picks the cheapest of the protocol's largest chains, sizes the deposit at three times its break-even (fees against the model's payoff from a 7.5% community allocation), and lists every step with its cost and time.
+Each farm plan picks the cheapest of the protocol's largest chains, sizes the deposit at three times its break-even (fees against the model's payoff from a 7.5% community allocation shared pro rata to TVL), and lists every step with its cost and time. A verdict reads the result: **Farm** needs at least $5 per $1K after fees over 90 days and 30% odds, **Skip** is under $1.50 per $1K or 15% odds, and anything between, or with TVL down 15% in a week, is **Watch**. Large-TVL protocols mostly land on Skip: their allocation is shared across too much capital.
 
 ## Layout
 
 - `main.ts`: the program. Runs the model, checks the board against the gate, writes `/output`.
-- `dashboard/model.js`: the model, shared by `main.ts` and the page, so the page recomputes board.json and shows that they match.
-- `dashboard/`: the static page (no network, no framework): sortable, filterable board, a detail view per protocol, the traded peers and the set-aside list. View state lives in the URL hash.
+- `dashboard/model.js`: the model, shared by `main.ts` and the page, so the page refits board.json from the raw snapshot and shows that they match.
+- `dashboard/`: the static page (no network, no framework): a sortable, filterable board, a detail view per protocol showing how its value and odds are built, the model's fits and held-out tests, and the set-aside list. View state lives in the URL hash.
 - `vendor/makefun-board.ts`: make.fun's dossier library, from the kit.
-- `tools/shoot.mjs`: re-takes the three screenshots with headless Chrome.
+- `tools/shoot.mjs`: re-takes the four screenshots with headless Chrome.
 
 ## Run it
 

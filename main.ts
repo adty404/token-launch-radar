@@ -32,13 +32,26 @@ interface Protocol {
 }
 interface Snapshot { as_of: string; source: string; floor_usd: number; protocols: Protocol[]; watchlist: string[] }
 interface BoardRow { rank: number; slug: string; name: string; implied_value_usd: number; farm_steps: string[]; [extra: string]: unknown }
-interface Radar { rows: { slug: string }[]; setAside: unknown[]; live: unknown[]; model: { version: string } }
+interface Plan { verdict: string; capital: number; cost: number; chain: string }
+interface Value { age_days: number | null; launch: number; odds: number; low: number; high: number; rank_lo: number; rank_hi: number }
+interface RadarRow { rank: number; slug: string; name: string; implied_value_usd: number; farm_steps: string[]; scope: string; category: string | null; chains: string[]; tvl_usd: number; change_7d: number | null; value: Value; plan: Plan }
+interface Radar { rows: RadarRow[]; setAside: unknown[]; live: unknown[]; model: { version: string } }
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const model = createRequire(import.meta.url)('./dashboard/model.js') as {
   buildRadar(s: Snapshot): Radar;
-  boardRow(r: unknown): BoardRow;
 };
+
+/** The row board.json carries: the gate's five fields, then the model's working. */
+function boardRow(r: RadarRow): BoardRow {
+  const v = r.value;
+  return {
+    rank: r.rank, slug: r.slug, name: r.name, implied_value_usd: r.implied_value_usd, farm_steps: r.farm_steps,
+    scope: r.scope, category: r.category, chains: r.chains, tvl_usd: r.tvl_usd, change_7d: r.change_7d, age_days: v.age_days,
+    value_if_launched_usd: Math.round(v.launch), token_odds: Number(v.odds.toFixed(4)), implied_p10_usd: v.low, implied_p90_usd: v.high, rank_p5: v.rank_lo, rank_p95: v.rank_hi,
+    farm_verdict: r.plan.verdict, farm_capital_usd: r.plan.capital, farm_cost_usd: Number(r.plan.cost.toFixed(2)), farm_chain: r.plan.chain,
+  };
+}
 
 const TEXT_MAX_BYTES = 65_536;
 const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
@@ -105,7 +118,7 @@ const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
 
 const snapshot = readSnapshot(inputFile);
 const radar = model.buildRadar(snapshot);
-const rows = radar.rows.map((r) => model.boardRow(r));
+const rows = radar.rows.map(boardRow);
 const issue = gateIssue(rows, snapshot);
 if (issue !== null) fail(`the board would fail the gate: ${issue}`);
 
