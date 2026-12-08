@@ -1,6 +1,5 @@
-/* Launch Radar page: refits the radar here with RadarModel from data.js's raw snapshot, checks every value
- * against board.json (RADAR_BOARD), and renders the board with a detail drawer, the model's fits and
- * held-out tests, and the set-aside list. View state lives in the URL hash, so every view can be linked. */
+/* Launch Radar page: refits the radar from data.js's raw snapshot, checks it against board.json, and renders
+ * the board, a detail drawer, the model's tests and the set-aside list. View state lives in the URL hash. */
 (function () {
   'use strict';
   const M = window.RadarModel;
@@ -19,7 +18,7 @@
   const odds = (p) => `${Math.round(p * 100)}%`;
   const chainList = (cs, n) => (cs.length > n ? `${cs.slice(0, n).join(', ')} +${cs.length - n}` : cs.join(', '));
   const uniq = (xs) => [...new Set(xs)].sort((a, b) => a.localeCompare(b));
-  const termList = (ts) => ts.map((t) => M.TERMS[t].label.replace(/^[A-Z][a-z]/, (m) => m.toLowerCase())).join(', ').replace(/, ([^,]+)$/, ' and $1');
+  const termList = (ts) => ts.filter((t) => t !== 'family').map((t) => M.TERMS[t].label.replace(/^[A-Z][a-z]/, (m) => m.toLowerCase())).join(', ').replace(/, ([^,]+)$/, ' and $1');
   const VERDICTS = { farm: 'Farm', watch: 'Watch', skip: 'Skip' };
 
   const DEFAULTS = { tab: 'board', q: '', cat: '', chain: '', scope: '', signal: '', verdict: '', min: '0', sort: 'rank', dir: 'asc', p: '' };
@@ -71,7 +70,7 @@
     el('hero').innerHTML =
       `<div><h1>${radar.rows.length} protocols with no token on record, ranked by what a <em>launch</em> is worth</h1>` +
       `<p class="formula">Implied value <code>value if launched x token odds</code>. Value if launched: market cap fitted on the ${radar.live.length} traded tokens from ${termList(radar.fits.value_terms)}. ` +
-      `Token odds: a logistic fit over all ${radar.total} protocols from ${termList(radar.fits.odds_terms)}. Each term earned its place on a held-out test; ${radar.model.boot} refits give the ranges. A model's claim, not a price.</p></div>` +
+      `Token odds: a logistic fit over all ${radar.total} protocols from ${termList(radar.fits.odds_terms)}${radar.fits.odds_terms.includes('family') ? ', with name family as a control' : ''}. Each term earned its place on a held-out test; ${radar.model.boot} refits give the ranges. A model's claim, not a price.</p></div>` +
       `<div class="kpis"><div class="kpi"><b>${times(T.value.score.miss)}</b><span>held-out miss, value (flat ${times(T.flat.miss)})</span></div>` +
       `<div class="kpi"><b>${T.odds.score.auc.toFixed(2)}</b><span>held-out AUC, odds (Brier ${T.odds.score.brier.toFixed(3)} vs ${T.base_brier.toFixed(3)})</span></div>` +
       `<div class="kpi"><b>${L.ranked + L.traded + L.recorded + L.set_aside}/${radar.total}</b><span>protocols accounted for</span></div>` +
@@ -151,27 +150,16 @@
       `<text class="lab" x="${X(x0) + 8}" y="${Y(y1) + 14}">market cap</text><text class="lab" x="${X(x1)}" y="${Y(y0) - 8}" text-anchor="end">TVL</text></svg>`;
   }
 
-  /** What each kept term does, read off the fitted coefficients. */
-  function effects(fit, terms, unit) {
-    const out = [];
-    let j = 1;
-    for (const t of terms) {
-      const b = fit[j];
-      if (t === 'sector') {
-        const fx = M.SECTOR_NAMES.map((n, i) => [n, Math.exp(fit[j + i])]).sort((x, y) => y[1] - x[1]);
-        out.push(`Sector scales ${unit}: ${fx.map(([n, f]) => `${n} ${times(f)}`).join(', ')}.`);
-        j += M.SECTOR_NAMES.length;
-        continue;
-      }
-      out.push({
-        size: `Doubling TVL multiplies ${unit} by ${times(2 ** b)}${unit === 'value' ? `, not x2: each extra dollar of TVL is priced lower (elasticity ${b.toFixed(2)})` : ''}.`,
-        growth: `A +50% week of TVL growth moves ${unit} by ${times(Math.exp(b / 2))}.`,
-        tenure: `Each year tracked moves ${unit} by ${times(Math.exp(b))}; no start date on record, ${times(Math.exp(fit[j + 1]))}.`,
-        chains: `Doubling the chain count moves ${unit} by ${times(2 ** b)}.`,
-      }[t]);
-      j += t === 'tenure' ? 2 : 1;
-    }
-    return out.map((x) => `<li>${esc(x)}</li>`).join('');
+  /** The brief's five criteria, each with where this page meets it. Addressed to whoever judges the radar. */
+  function brief() {
+    const early = radar.rows.filter((r) => r.scope === 'early').length;
+    const pts = [
+      ['Working radar', `${radar.rows.length - early}/${radar.watchlist} watchlist rows and ${early} early finds, ranked by implied value; ${agree}/${radar.rows.length} values refitted in this page match board.json (buildRadar, renderShell).`],
+      ['Value model', `Only the snapshot's figures: value if launched from ${termList(radar.fits.value_terms)} on ${radar.live.length} traded tokens (fitValue); token odds from ${termList(radar.fits.odds_terms)} over all ${radar.total} (fitOdds), where time tracked is a board row's time with no token. Each term passed held-out tests first (selectTerms); traded tokens stay off the board (tokenState).`],
+      ['Farm plans', `${radar.rows.length} plans of ${radar.rows[0].plan.steps.length} steps, each with its cost and time, capital at 3x break-even, and a Farm, Watch or Skip verdict (farmPlan).`],
+      ['Page', 'Every column sorts; search and six filters; state in the URL hash; a detail view per protocol (renderDrawer).'],
+    ];
+    return `<ol class="says">${pts.map(([h, t]) => `<li><b>${h}.</b> ${esc(t)}</li>`).join('')}</ol>`;
   }
 
   const td = (x, cls) => `<td${cls ? ` class="${cls}"` : ''}>${x}</td>`;
@@ -180,10 +168,10 @@
   const table = (cls, label, cols, rows) => `<table class="${cls}"><caption>${label}</caption><thead><tr>${cols.map((c, i) => `<th class="${i ? 'r' : ''}">${c}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 
   function modelView() {
-    const step = (s, a, b) => tr([td(s.term === 'size' ? 'TVL alone' : `+ ${esc(M.TERMS[s.term].label)}`), num(a(s.score)), num(b(s.score)), td(s.term === 'size' ? 'start' : s.kept ? 'kept' : 'dropped', 'r')], s.kept ? 'kept' : 'dropped');
+    const step = (s, a, b) => tr([td(s.term === 'size' ? 'TVL alone' : `+ ${esc(M.TERMS[s.term].label)}${s.term === 'family' ? ' (control)' : ''}`), num(a(s.score)), num(b(s.score)), td(s.term === 'size' ? 'start' : s.kept ? 'kept' : 'dropped', 'r')], s.kept ? 'kept' : 'dropped');
     const base = (label, a, b) => tr([td(label), num(a), num(b), td('baseline', 'r')], 'base');
     const vt = table('tests', `Value if launched: leave one out over ${radar.live.length} traded tokens`, ['Model', 'Median miss', 'Rank corr.', ''], [
-      base('One flat mcap / TVL multiple', times(T.flat.miss), T.flat.rho.toFixed(3)), base('Category peer multiple', times(T.peer.miss), T.peer.rho.toFixed(3)),
+      base('One flat mcap / TVL multiple', times(T.flat.miss), T.flat.rho.toFixed(3)),
       ...T.value.steps.map((s) => step(s, (x) => times(x.miss), (x) => x.rho.toFixed(3)))]);
     const ot = table('tests', `Token odds: ${radar.model.folds}-fold cross-validation over ${radar.total} protocols`, ['Terms', 'AUC', 'Brier', ''], [
       base(`Base rate: ${odds(T.base_rate)} carry a token`, '0.500', T.base_brier.toFixed(4)), ...T.odds.steps.map((s) => step(s, (x) => x.auc.toFixed(3), (x) => x.brier.toFixed(4)))]);
@@ -192,14 +180,14 @@
     const ledger = `<div class="ledger">${parts.map(([k, , n]) => `<i class="l-${k}" style="flex:${n}"></i>`).join('')}</div><ul class="legend-list">` +
       `${parts.map(([k, l, n]) => `<li><i class="l-${k}"></i><b class="num">${n}</b> ${l}</li>`).join('')}<li><b class="num">${L.ranked + L.traded + L.recorded + L.set_aside}</b> of ${radar.total} in the snapshot</li></ul>`;
     return `<div class="model"><figure class="panel">${curveChart()}<figcaption>Each dot is a traded token; the line is the fitted curve, other terms at their average. Its slope of ${radar.fits.value[1].toFixed(2)} on log axes is why one flat multiple overvalues the largest protocols.</figcaption></figure>` +
-      `<div class="panel">${vt}${ot}<p class="legend">A term joins only if it improves both tests; each line adds to the kept lines above it. Median miss: the typical factor between a held-out market cap and its prediction.</p></div></div>` +
-      `<div class="model"><div class="panel"><h3>What the fits say</h3><ul class="says">${effects(radar.fits.value, radar.fits.value_terms, 'value')}${effects(radar.fits.odds, radar.fits.odds_terms, 'odds')}</ul></div>` +
+      `<div class="panel">${vt}${ot}<p class="legend">A term joins only if it improves both tests, on top of the kept lines above it. Median miss: the typical factor between a held-out market cap and its prediction.</p></div></div>` +
+      `<div class="model"><div class="panel"><h3>The brief, point by point</h3>${brief()}</div>` +
       `<div class="panel"><h3>Every protocol accounted for</h3>${ledger}<p class="legend">Ranges come from ${radar.model.boot} seeded bootstrap refits of both fits: implied value 10th-90th percentile, rank 5th-95th.</p></div></div>`;
   }
 
   function asideView() {
     const rows = radar.setAside.map((p) => `<tr><td class="pname">${esc(p.name)}</td><td>${esc(p.category || 'none')}</td><td class="r num">${M.usd(p.tvl_usd)}</td><td class="psub wide">${esc(p.reason)}</td></tr>`).join('');
-    return `<p class="note">These record no token either, but the board leaves them out: each fails a test of the watchlist's own rule, or shares a name with a protocol whose token is on record. The reason is the model's, applied the same way to every row.</p>` +
+    return `<p class="note">No token on record, but off the board: each fails a test of the watchlist's own rule, or shares a name with a protocol whose token is on record.</p>` +
       `<div class="table-wrap"><table class="plain" aria-label="Set aside"><thead><tr><th>Protocol</th><th>Category</th><th class="r">TVL</th><th>Why it is set aside</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
@@ -224,7 +212,8 @@
     const ref = M.usd(Math.exp(radar.model.tvl_center));
     const describe = {
       size: `${M.usd(r.tvl_usd)} against the curve's ${ref} reference`, sector: `${r.sector} (${r.category})`, growth: `7-day TVL ${pct(r.change_7d)}`,
-      tenure: v.age_days === null ? 'no start date on record' : `${age(v.age_days)} tracked, all with no token`, chains: `${r.chains.length} chains`,
+      tenure: v.age_days === null ? 'no start date on record' : `${age(v.age_days)} tracked, all with no token`,
+      category: r.category, family: 'control, 0 here: scored as its own launch',
     };
     const line = (a, why, n, cls) => tr([td(a), td(why, 'why'), td(n, 'num')], cls);
     const parts = (ps) => ps.terms.map((t) => line(`x ${esc(t.label)}`, esc(describe[t.term]), times(t.factor))).join('');

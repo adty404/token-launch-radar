@@ -6,13 +6,13 @@
 
 A token launch radar for make.fun's `token-radar-01` bounty. It reads a sealed DefiLlama snapshot, finds the protocols that record no token, ranks them by what a launch would be worth, and gives each one a farm plan with the cost and time of every step. Everything is computed from the snapshot's own figures; no protocol is named in the code.
 
-## The model (radar-fit-2)
+## The model (radar-fit-3)
 
 `implied value = value if launched x token odds`
 
 - **Value if launched**: a Huber-weighted ridge regression of ln(market cap) on ln(TVL), sector and 7-day TVL growth, fitted on the snapshot's 128 traded tokens. The TVL elasticity comes out at 0.56: doubling TVL multiplies market cap by about 1.47, which is why a flat multiple overvalues the largest protocols.
-- **Token odds**: a logistic ridge regression of "carries a token" over all 758 protocols, on ln(TVL), sector, time tracked (with a flag when no start date is on record) and 7-day growth. For a pre-token protocol it reads as the share of protocols like it that carry one.
-- **Every term is tested held out before it is kept.** Forward selection adds a candidate term only if it improves both of its fit's tests: leave-one-out median miss and rank correlation for value, 5-fold AUC and Brier score for odds. On this snapshot the value curve misses a held-out market cap by a median factor of 3.21, against 5.09 for one flat multiple and 4.48 for a category peer multiple; the odds reach a held-out AUC of 0.75 and a Brier score of 0.201, against 0.248 for the base rate. Time tracked and chain count fail the value test and are dropped; chain count fails the odds test.
+- **Token odds**: a logistic ridge regression of "carries a token" over all 758 protocols, on ln(TVL), sector, category, time tracked (for a board row, its time with no token; flagged when no start date is on record) and 7-day growth. A name-family term is fitted as a control: the siblings of a tokened protocol are listed with its token, so without the control that listing habit leaks into the other terms. Board rows are scored as their own launch, with the control at 0. For a pre-token protocol the odds read as the share of protocols like it that carry a token of their own.
+- **Every term is tested held out before it is kept.** Forward selection adds a candidate term only if it improves both of its fit's tests: leave-one-out median miss and rank correlation for value, 5-fold AUC and Brier score for odds. On this snapshot the value curve misses a held-out market cap by a median factor of 3.21, against 5.09 for one flat multiple; category and time tracked fail the value test and are dropped. The odds reach a held-out AUC of 0.83 and a Brier score of 0.165, against 0.248 for the base rate (0.77 and 0.193 before the family control).
 - **Ranges**: 100 seeded bootstrap refits of both fits give each row a 10th-90th percentile value range and a 5th-95th percentile rank range.
 - **Ledger**: every protocol in the snapshot is accounted for: 173 ranked, 128 with a traded token, 288 with a token on record but no market cap, 169 set aside with the reason.
 

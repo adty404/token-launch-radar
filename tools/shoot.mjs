@@ -19,7 +19,7 @@ const shots = join(root, 'screenshots');
 const VIEWS = [
   ['1-board', '', 900],
   ['2-detail', '#p=hive-protocol', 900],
-  ['3-model', '#tab=model', 1110],
+  ['3-model', '#tab=model', 1130],
   ['4-filtered', '#verdict=farm&scope=early&sort=per1k&dir=desc', 900],
 ];
 

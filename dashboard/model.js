@@ -1,15 +1,11 @@
-/* Launch Radar model, radar-fit-2. main.ts require()s it to write board.json; the page runs it to refit
- * everything from the raw snapshot. No protocol is named here: the snapshot's figures are the only input.
- *   value if launched = Huber ridge fit of ln(mcap) on ln(TVL) + kept terms, over the traded tokens
- *   token odds        = logistic ridge fit of "carries a token" over every protocol
- *   implied value     = value if launched x token odds
- * A candidate term is kept only if it improves both held-out tests of its fit (value: leave-one-out
- * median miss and rank correlation; odds: 5-fold AUC and Brier). 100 bootstrap refits give the ranges. */
+/* Launch Radar model, radar-fit-3, run by main.ts and by the page. No protocol is named: only the snapshot.
+ * implied value = value if launched (Huber ridge, ln mcap on traded tokens) x token odds (logistic ridge).
+ * A term is kept only if it improves both held-out tests of its fit; 100 bootstrap refits give ranges. */
 (function (api) {
   'use strict';
 
   const MODEL = {
-    version: 'radar-fit-2',
+    version: 'radar-fit-3',
     huber: 1,
     ridge_value: 4,
     ridge_odds: 1,
@@ -18,8 +14,8 @@
     seed: 2026,
     tvl_center: 18.5,
     tenure_cap_years: 3,
-    value_terms: ['sector', 'growth', 'tenure', 'chains'],
-    odds_terms: ['sector', 'tenure', 'chains', 'growth'],
+    value_terms: ['sector', 'category', 'growth', 'tenure'],
+    odds_terms: ['sector', 'category', 'tenure', 'growth', 'family'],
     airdrop_share: 0.075,
     hold_days: 90,
     farm_net: 5,
@@ -109,7 +105,10 @@
     sector: { label: 'Sector', cols: (p) => SECTOR_NAMES.map((s) => (sectorOf(p) === s ? 1 : 0)) },
     growth: { label: '7-day growth', cols: (p) => [clamp(p.change_7d === null ? 0 : p.change_7d, -50, 100) / 100] },
     tenure: { label: 'Time tracked', cols: (p, ctx) => { const a = ageDays(p, ctx.asOf); return [a === null ? ctx.meanTenure : Math.min(a / 365, MODEL.tenure_cap_years), a === null ? 1 : 0]; } },
-    chains: { label: 'Chains', cols: (p) => [Math.log(Math.max(1, p.chains.length))] },
+    category: { label: 'Category', cols: (p, ctx) => ctx.cats.map((c) => (p.category === c ? 1 : 0)) },
+    // A control: a tokened protocol's siblings are listed with its token. Board rows are scored as their own
+    // launch (ctx.scoring), so it is 0 for them.
+    family: { label: 'Name family', cols: (p, ctx) => [!ctx.scoring && (ctx.stemTokens[stemOf(p.name)] || 0) > (tokenState(p) === 'none' ? 0 : 1) ? 1 : 0] },
   };
   function design(p, terms, ctx) {
     const x = [1];
@@ -118,33 +117,37 @@
   }
   const dot = (b, x) => { let z = 0; for (let j = 0; j < x.length; j++) z += b[j] * x[j]; return z; };
 
-  /** Solve A b = r: Gauss-Jordan with partial pivoting. */
+  /** Solve A b = r for the symmetric positive-definite ridge matrix, by Cholesky. */
   function solve(A, r) {
     const n = r.length;
-    const m = A.map((row, i) => row.concat(r[i]));
-    for (let c = 0; c < n; c++) {
-      let piv = c;
-      for (let i = c + 1; i < n; i++) if (Math.abs(m[i][c]) > Math.abs(m[piv][c])) piv = i;
-      [m[c], m[piv]] = [m[piv], m[c]];
-      for (let i = 0; i < n; i++) {
-        if (i === c || m[i][c] === 0) continue;
-        const f = m[i][c] / m[c][c];
-        for (let k = c; k <= n; k++) m[i][k] -= f * m[c][k];
+    const L = A.map(() => new Array(n).fill(0));
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j <= i; j++) {
+        let v = A[i][j];
+        for (let k = 0; k < j; k++) v -= L[i][k] * L[j][k];
+        L[i][j] = i === j ? Math.sqrt(v) : v / L[j][j];
       }
     }
-    return m.map((row, i) => row[n] / row[i]);
+    const y = [];
+    for (let i = 0; i < n; i++) { let v = r[i]; for (let k = 0; k < i; k++) v -= L[i][k] * y[k]; y[i] = v / L[i][i]; }
+    const b = [];
+    for (let i = n - 1; i >= 0; i--) { let v = y[i]; for (let k = i + 1; k < n; k++) v -= L[k][i] * b[k]; b[i] = v / L[i][i]; }
+    return b;
   }
-  /** Weighted ridge: (X'WX + lambda I) b = X'Wz, intercept unpenalised. */
+  /** Weighted ridge: (X'WX + lambda I) b = X'Wz, intercept unpenalised. Rows are mostly one-hot zeros, so
+   * only each row's nonzero columns are summed. */
   function ridgeStep(X, z, w, lambda) {
     const d = X[0].length;
     const A = Array.from({ length: d }, () => new Array(d).fill(0));
     const r = new Array(d).fill(0);
     for (let i = 0; i < X.length; i++) {
       const x = X[i];
-      for (let j = 0; j < d; j++) {
+      const nz = [];
+      for (let j = 0; j < d; j++) if (x[j] !== 0) nz.push(j);
+      for (const j of nz) {
         const wx = w[i] * x[j];
         r[j] += wx * z[i];
-        for (let k = j; k < d; k++) A[j][k] += wx * x[k];
+        for (const k of nz) if (k >= j) A[j][k] += wx * x[k];
       }
     }
     for (let j = 0; j < d; j++) for (let k = 0; k < j; k++) A[j][k] = A[k][j];
@@ -166,10 +169,10 @@
   }
 
   /** Logistic ridge by Newton steps: the chance a protocol like this one carries a token. */
-  function fitOdds(rows, terms, ctx) {
+  function fitOdds(rows, terms, ctx, start) {
     const X = rows.map((p) => design(p, terms, ctx));
     const y = rows.map((p) => (tokenState(p) === 'none' ? 0 : 1));
-    let b = new Array(X[0].length).fill(0);
+    let b = start || new Array(X[0].length).fill(0);
     for (let it = 0; it < 30; it++) {
       const w = [];
       const z = [];
@@ -183,7 +186,7 @@
       const next = ridgeStep(X, z, w, MODEL.ridge_odds);
       const moved = sum(next.map((v, j) => Math.abs(v - b[j])));
       b = next;
-      if (moved < 1e-10) break;
+      if (moved < 1e-9) break;
     }
     return b;
   }
@@ -197,15 +200,6 @@
     return 1 - (6 * sum(ra.map((r, i) => (r - rb[i]) ** 2))) / (n * (n * n - 1));
   }
 
-  /** Baseline from entry 1: category mean of ln(mcap/TVL), shrunk to sector, sector to all, by n/(n+4). */
-  function peerMultiple(rest, p) {
-    const lr = (q) => Math.log(clamp(q.mcap_usd / q.tvl_usd, 0.01, 10));
-    const shrink = (xs, toward) => (xs.length ? (sum(xs) + 4 * toward) / (xs.length + 4) : toward);
-    const all = sum(rest.map(lr)) / rest.length;
-    const sector = shrink(rest.filter((q) => sectorOf(q) === sectorOf(p)).map(lr), all);
-    return shrink(rest.filter((q) => q.category === p.category).map(lr), sector);
-  }
-
   /** Leave-one-out over traded tokens: median miss (a factor) and rank correlation. */
   function testValue(traded, terms, ctx) {
     const misses = [];
@@ -217,8 +211,7 @@
       if (terms === 'flat') {
         const r = rest.map((q) => Math.log(q.mcap_usd / q.tvl_usd)).sort((a, b) => a - b);
         g = Math.log(p.tvl_usd) + quantile(r, 0.5);
-      } else if (terms === 'peer') g = Math.log(p.tvl_usd) + peerMultiple(rest, p);
-      else g = dot(fitValue(rest, terms, ctx), design(p, terms, ctx));
+      } else g = dot(fitValue(rest, terms, ctx), design(p, terms, ctx));
       guess.push(g);
       misses.push(Math.abs(Math.log(p.mcap_usd) - g));
     }
@@ -346,12 +339,15 @@
   function buildRadar(snapshot) {
     const all = snapshot.protocols;
     const ages = all.map((p) => ageDays(p, snapshot.as_of)).filter((a) => a !== null).map((a) => Math.min(a / 365, MODEL.tenure_cap_years));
-    const ctx = { asOf: snapshot.as_of, meanTenure: sum(ages) / ages.length };
+    const stemTokens = {};
+    for (const p of all) if (tokenState(p) !== 'none') stemTokens[stemOf(p.name)] = (stemTokens[stemOf(p.name)] || 0) + 1;
+    const cats = [...new Set(all.map((p) => p.category))].sort();
+    const ctx = { asOf: snapshot.as_of, meanTenure: sum(ages) / ages.length, cats, stemTokens };
+    const sctx = Object.assign({}, ctx, { scoring: true });
     const traded = all.filter((p) => tokenState(p) === 'trades' && p.tvl_usd > 0);
     const watch = new Set(snapshot.watchlist);
 
     const flat = testValue(traded, 'flat', ctx);
-    const peer = testValue(traded, 'peer', ctx);
     const valueSel = selectTerms(MODEL.value_terms, (t) => testValue(traded, t, ctx), (a, b) => a.miss < b.miss && a.rho > b.rho, ctx);
     const oddsSel = selectTerms(MODEL.odds_terms, (t) => testOdds(all, t, ctx), (a, b) => a.auc > b.auc && a.brier < b.brier, ctx);
     const base = all.filter((p) => tokenState(p) !== 'none').length / all.length;
@@ -378,14 +374,14 @@
       else candidates.push({ p, family });
     }
 
-    const implied = (vb, ob, p) => Math.exp(dot(vb, design(p, valueSel.kept, ctx))) * sigmoid(dot(ob, design(p, oddsSel.kept, ctx)));
+    const implied = (vb, ob, p) => Math.exp(dot(vb, design(p, valueSel.kept, ctx))) * sigmoid(dot(ob, design(p, oddsSel.kept, sctx)));
     const order = (vals) => vals.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).reduce((r, [, i], k) => { r[i] = k + 1; return r; }, []);
     const draw = rng(MODEL.seed);
     const bootValues = candidates.map(() => []);
     const bootRanks = candidates.map(() => []);
     for (let b = 0; b < MODEL.boot; b++) {
       const vb = fitValue(traded.map(() => traded[Math.floor(draw() * traded.length)]), valueSel.kept, ctx);
-      const ob = fitOdds(all.map(() => all[Math.floor(draw() * all.length)]), oddsSel.kept, ctx);
+      const ob = fitOdds(all.map(() => all[Math.floor(draw() * all.length)]), oddsSel.kept, ctx, oFit);
       const vals = candidates.map(({ p }) => implied(vb, ob, p));
       const ranks = order(vals);
       vals.forEach((v, i) => { bootValues[i].push(v); bootRanks[i].push(ranks[i]); });
@@ -393,14 +389,14 @@
 
     const rows = candidates.map(({ p, family }, i) => {
       const launch = Math.exp(dot(vFit, design(p, valueSel.kept, ctx)));
-      const odds = sigmoid(dot(oFit, design(p, oddsSel.kept, ctx)));
+      const odds = sigmoid(dot(oFit, design(p, oddsSel.kept, sctx)));
       const bv = bootValues[i].slice().sort((a, b) => a - b);
       const br = bootRanks[i].slice().sort((a, b) => a - b);
       const age = ageDays(p, snapshot.as_of);
       const v = {
         launch, odds, implied: Math.max(1, Math.round(launch * odds)), low: Math.max(1, Math.round(quantile(bv, 0.1))), high: Math.max(1, Math.round(quantile(bv, 0.9))),
         rank_lo: quantile(br, 0.05), rank_hi: quantile(br, 0.95), age_days: age, per_1k: ((launch * odds) / p.tvl_usd) * MODEL.airdrop_share * 1000,
-        value_parts: contributions(vFit, valueSel.kept, p, ctx), odds_parts: contributions(oFit, oddsSel.kept, p, ctx),
+        value_parts: contributions(vFit, valueSel.kept, p, ctx), odds_parts: contributions(oFit, oddsSel.kept, p, sctx),
       };
       const signals = [];
       if (p.change_7d !== null && p.change_7d >= 5) signals.push('rising');
@@ -425,7 +421,7 @@
     return {
       model: MODEL, as_of: snapshot.as_of, source: snapshot.source, floor_usd: snapshot.floor_usd, total: all.length, watchlist: snapshot.watchlist.length,
       rows, live, recorded, setAside, ledger: { ranked: rows.length, traded: traded.length, recorded, set_aside: setAside.length },
-      tests: { flat, peer, value: valueSel, odds: oddsSel, base_rate: base, base_brier: base * (1 - base) },
+      tests: { flat, value: valueSel, odds: oddsSel, base_rate: base, base_brier: base * (1 - base) },
       fits: { value: vFit, odds: oFit, value_terms: valueSel.kept, odds_terms: oddsSel.kept },
     };
   }
