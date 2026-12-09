@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
 <title>Launch Radar: pre-token protocols ranked by implied value</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -13,6 +12,7 @@
     <svg class="glyph" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="4"/><path d="M16 16 L28 9"/><circle class="blip" cx="23" cy="11" r="2"/></svg>
     <span>Launch Radar</span>
   </div>
+  <label class="jump">Jump to <input id="jump" list="names" placeholder="Protocol name (Ctrl+K)" autocomplete="off"></label><datalist id="names"></datalist>
   <p class="meta" id="meta"></p>
 </header>
 <main id="app" aria-busy="true">
@@ -25,7 +25,7 @@
 </main>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" hidden></aside>
 <div class="scrim" id="scrim" hidden></div>
-<noscript><p class="note">Turn JavaScript on: the radar is computed in the page from the snapshot.</p></noscript>
+<noscript><p class="note">The radar is computed in the page: turn JavaScript on.</p></noscript>
 <script src="../data.js"></script>
 <script src="model.js"></script>
 <script src="app.js"></script>

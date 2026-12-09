@@ -28,7 +28,7 @@ Each farm plan picks the cheapest of the protocol's largest chains and costs eve
 
 - `main.ts`: the program. Runs the model, checks the board against the gate, writes `/output`.
 - `dashboard/model.js`: the model, shared by `main.ts` and the page, so the page refits board.json from the raw snapshot and shows that they match.
-- `dashboard/`: the static page (no network, no framework): the held-out tests, ledger and integrity checks first; then a sortable, filterable board with farm controls and CSV export, a detail view per protocol showing how its value and odds are built, and the set-aside list. View state lives in the URL hash.
+- `dashboard/`: the static page (no network, no framework): the held-out tests, ledger and integrity checks first; then a sortable, filterable board with farm controls and CSV export, pins and a side-by-side compare view of up to four protocols, a jump-to-protocol box (Ctrl+K), a detail view per protocol showing how its value and odds are built, and the set-aside list. View state, pins included, lives in the URL hash, so every view can be linked.
 - `vendor/makefun-board.ts`: make.fun's dossier library, from the kit.
 - `tools/shoot.mjs`: re-takes the three screenshots with headless Chrome.
 

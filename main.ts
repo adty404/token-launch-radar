@@ -35,7 +35,7 @@ interface BoardRow { rank: number; slug: string; name: string; implied_value_usd
 interface Plan { verdict: string; capital: number; fees: number; drop: number; net: number; hourly: number; chain: string }
 interface Value { age_days: number | null; launch: number; odds: number; p10: number; p25: number; p75: number; p90: number; rank_lo: number; rank_hi: number }
 interface RadarRow { rank: number; slug: string; name: string; implied_value_usd: number; farm_steps: string[]; scope: string; category: string | null; chains: string[]; tvl_usd: number; change_7d: number | null; value: Value; plan: Plan }
-interface Radar { rows: RadarRow[]; setAside: unknown[]; live: unknown[]; model: { version: string } }
+interface Radar { rows: RadarRow[]; setAside: unknown[]; ledger: { comps: number }; model: { version: string } }
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const model = createRequire(import.meta.url)('./dashboard/model.js') as {
@@ -146,6 +146,6 @@ writeFileSync(
 const watched = rows.filter((r) => r.scope === 'watchlist').length;
 process.stdout.write(
   `launch radar ${radar.model.version}: ${snapshot.protocols.length} protocols, ${rows.length} ranked (${watched}/${snapshot.watchlist.length} watchlist, ${rows.length - watched} early), ` +
-    `${radar.setAside.length} set aside, ${radar.live.length} traded peers\n` +
+    `${radar.setAside.length} set aside, ${radar.ledger.comps} priced comps\n` +
     `launch radar: wrote board.json, data.js, dashboard/ (${pages.length} files), screenshots/ (${shots.length}) and dossier.json to ${out}\n`,
 );

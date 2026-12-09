@@ -1,7 +1,7 @@
 // Re-takes the three screenshots from the page main.ts writes, with headless Chrome, 1440 wide: the
-// evidence-first board, a protocol's detail view and a filtered view. Each view is a URL hash the page
-// reads, so the shots are reproducible. A PNG over 500 KB is re-encoded as JPEG (macOS sips) to keep each
-// under the dossier's 512 KiB cap.
+// evidence-first board with pinned rows, a protocol's detail view and the compare view of the pins. Each
+// view is a URL hash the page reads, so the shots are reproducible. A PNG over 500 KB is re-encoded as
+// JPEG (macOS sips) to keep each under the dossier's 512 KiB cap.
 //
 //   node tools/shoot.mjs <snapshot.json> [chrome binary]
 
@@ -16,10 +16,11 @@ const chrome = process.argv[3] ?? '/Applications/Google Chrome.app/Contents/MacO
 const out = join(root, 'out');
 const shots = join(root, 'screenshots');
 
+const PINS = 'pin=veda,b14g,syncswap,agni-finance';
 const VIEWS = [
-  ['1-board', '', 1440],
-  ['2-detail', '#p=b14g', 900],
-  ['3-filtered', '#ev=0&verdict=farm&sort=hour&dir=desc', 900],
+  ['1-board', `#${PINS}`, 1440],
+  ['2-detail', `#${PINS}&p=b14g`, 900],
+  ['3-compare', `#${PINS}&ev=0&tab=compare`, 1000],
 ];
 
 rmSync(out, { recursive: true, force: true });
