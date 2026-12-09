@@ -17,7 +17,7 @@ A token launch radar for make.fun's `token-radar-01` bounty. It reads a sealed D
   - Value: the median miss on a held-out market cap is x3.38 leave-one-out and x2.10 walk-forward, against x4.42 and x4.33 for one flat multiple. Growth, years listed and main chain fail and are dropped.
   - Odds: the Brier score is 0.173 k-fold and 0.168 walk-forward (AUC 0.82 and 0.69), against 0.248 and 0.295 for the base rate. TVL size fails on these peers and is dropped.
 - **Range honesty**: each row's P25-P75 and P10-P90 bands are quantiles of the leave-one-out errors. On the 43 latest-listed tokens they never saw, 56% fall inside P25-P75 and 79% inside P10-P90, against the stated 50% and 80%.
-- **Sandbox**: the page's Model tab shows each candidate term's two held-out tests with a switch beside it, so a reader can turn any term on or off in either fit. Both models refit on the snapshot in the page and face the same held-out tests, side by side with the fitted model, and the reader's top 10 shows how the ranking moves. Adding the placebo to the value fit, for one, improves leave-one-out a little and loses walk-forward, which is why a term must win both.
+- **Sandbox**: the page shows each candidate term's two held-out tests with a switch beside it, so a reader can turn any term on or off in either fit; the Model sandbox tab then compares the result. Both models refit on the snapshot in the page and face the same held-out tests, side by side with the fitted model, and the reader's top 10 shows how the ranking moves. Adding the placebo to the value fit, for one, improves leave-one-out a little and loses walk-forward, which is why a term must win both.
 - **Ranges**: 100 seeded bootstrap refits give each row a rank range and each coefficient its standard error.
 - **Ledger**: all 758 protocols are accounted for: 173 ranked (40 watchlist, 133 early), 128 with a traded token, 288 with a token on record but no price, 169 set aside with the reason. The page checks the ledger, the ranks and board.json's totals against its own refit and shows each check.
 
@@ -29,7 +29,7 @@ Each farm plan picks the cheapest of the protocol's largest chains and costs eve
 
 - `main.ts`: the program. Runs the model, checks the board against the gate, writes `/output`.
 - `dashboard/model.js`: the model, shared by `main.ts` and the page, so the page refits board.json from the raw snapshot and shows that they match.
-- `dashboard/`: the static page (no network, no framework): the headline held-out tests, ledger and integrity checks first; then a sortable, filterable board with farm controls, the Model tab (every term's held-out tests, with the sandbox), the set-aside list, a detail view per protocol showing how its value and odds are built, and a command palette (Ctrl+K) for views, filters and protocols. View state lives in the URL hash, so every view can be linked.
+- `dashboard/`: the static page (no network, no framework): the headline held-out tests, ledger, integrity checks and every term's held-out tests (each with a sandbox switch) first; then a sortable, filterable board with farm controls, a model sandbox, the set-aside list, a detail view per protocol showing how its value and odds are built, and a command palette (Ctrl+K) for views, filters and protocols. View state lives in the URL hash, so every view can be linked.
 - `vendor/makefun-board.ts`: make.fun's dossier library, from the kit.
 - `tools/shoot.mjs`: re-takes the three screenshots with headless Chrome.
 

@@ -1,6 +1,6 @@
 // Re-takes the three screenshots from the page main.ts writes, with headless Chrome, 1440 wide: the
-// board under its headline tests and ledger, a protocol's detail view, and the model tab's held-out tests with a
-// reader's own terms switched in the sandbox. Each
+// board under its headline tests, ledger and term tests, a protocol's detail view, and the model sandbox with a
+// reader's own terms switched in those tests. Each
 // view is a URL hash the page reads, so the shots are reproducible. A PNG over 500 KB is re-encoded as
 // JPEG (macOS sips) to keep each under the dossier's 512 KiB cap.
 //
@@ -20,7 +20,7 @@ const shots = join(root, 'screenshots');
 const VIEWS = [
   ['1-board', '', 1440],
   ['2-detail', '#p=aegis-yusd', 900],
-  ['3-model', '#tab=model&sv=size,category,placebo&so=category,age', 1200],
+  ['3-sandbox', '#tab=sandbox&sv=size,category,placebo&so=category,age', 1280],
 ];
 
 rmSync(out, { recursive: true, force: true });

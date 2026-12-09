@@ -1,6 +1,6 @@
 /* Launch Radar page: refits the radar from data.js's raw snapshot, checks it against board.json (RADAR_BOARD), and
- * shows the headline tests and ledger, then the board, the model's tests with a sandbox, the set-aside list, a drawer
- * per protocol and a command palette (Ctrl+K). State: URL hash. */
+ * shows the headline tests, ledger and every term's held-out tests first, then the board, a model sandbox, the
+ * set-aside list, a drawer per protocol and a command palette (Ctrl+K). State: URL hash. */
 (function () {
 'use strict';
 const M = window.RadarModel;
@@ -93,7 +93,6 @@ const tr = (cells, cls) => `<tr${cls ? ` class="${cls}"` : ''}>${cells.join('')}
 const num = (x) => td(x, 'r num');
 const table = (label, cols, body) => `<table class="tests"><caption>${label}</caption><thead><tr>${cols.map((c, i) => `<th class="${i ? 'r' : ''}">${c}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`;
 const status = (s) => (s.kept ? td('kept', 'r ok') : td(s.term === 'placebo' ? 'rejected' : 'not kept', 'r'));
-const kept = (sel) => sel.steps.filter((s) => s.kept).length;
 
 function kpis() {
   const vs = T.value.score;
@@ -121,8 +120,8 @@ function renderShell() {
     `<p class="formula"><b>Implied value = value if launched &times; token odds.</b> Value if launched: market cap fitted on ${L.comps} priced comps from ${terms(radar.fits.value_terms)}. ` +
     `Token odds: a logistic fit over ${radar.peers} peers from ${terms(radar.fits.odds_terms)}. Every coefficient is fitted here and tested held-out; none is hand-set.</p>`;
   el('kpis').innerHTML = kpis();
-  el('ledger').innerHTML = state.tab === 'model' ? '' : ledger();
-  const tabs = [['board', 'Board', rows.length], ['model', 'Model tests and sandbox', `${kept(T.value) + kept(T.odds)} terms`], ['aside', 'Set aside', radar.setAside.length]];
+  el('ledger').innerHTML = ledger() + evidence();
+  const tabs = [['board', 'Board', rows.length], ['sandbox', 'Model sandbox', ''], ['aside', 'Set aside', radar.setAside.length]];
   el('tabs').innerHTML = tabs.map(([id, label, n]) => `<button role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${label}<span>${n}</span></button>`).join('');
 }
 
@@ -185,13 +184,11 @@ function asideView() {
     `<div class="table-wrap"><table aria-label="Set aside"><thead><tr><th>Protocol</th><th>Category</th><th class="r">TVL</th><th>Why it is set aside</th></tr></thead><tbody>${list}</tbody></table></div>`;
 }
 
-/** Model tab: every candidate term's held-out tests, each with a switch. The reader's terms refit both models on this
- * snapshot, face the same tests and re-rank the board. */
+/** Every candidate term's held-out tests, each with a sandbox switch: the reader's terms refit both models on this
+ * snapshot, face the same tests and re-rank the board in the sandbox tab. */
 const picked = (k) => state[k].split(',').filter((t) => M.TERMS[t]);
 const sandboxes = {};
-function modelView() {
-  const key = `${state.sv}|${state.so}`;
-  const mine = sandboxes[key] || (sandboxes[key] = M.buildRadar(window.RADAR_SNAPSHOT, { value: picked('sv'), odds: picked('so') }));
+function evidence() {
   const term = (k, s) => td(`<label><input type="checkbox" id="${k}-${s.term}" data-sb="${k}" value="${s.term}"${picked(k).includes(s.term) ? ' checked' : ''}> ${esc(M.TERMS[s.term].label)}</label>`);
   const steps = (k, sel, a, b) => sel.steps.map((s) => tr([term(k, s), num(a(s.score)), num(b(s.score)), status(s)], s.kept ? '' : 'out'));
   const vRows = [tr([td('Flat median mcap/TVL multiple'), num(times(T.flat.loo)), num(times(T.flat.wf)), td('baseline', 'r')], 'base'), ...steps('sv', T.value, (x) => times(x.loo), (x) => times(x.wf))];
@@ -199,6 +196,16 @@ function modelView() {
     ...steps('so', T.odds, (x) => `${f3(x.brier)} <i>(${x.auc.toFixed(2)})</i>`, (x) => `${f3(x.wf)} <i>(${x.wf_auc.toFixed(2)})</i>`)];
   const hRows = T.honesty.map((h) => tr([td(h.band), num(h.stated === null ? '-' : pc(h.stated)), num(pc(h.loo)), num(pc(h.wf))]));
   const size = radar.fits.value_coefs.find((x) => x.term === 'size');
+  return `<div class="ev-head"><h2>Out-of-sample evidence</h2><p>A term stays only if it cuts both held-out errors by ${(MD.margin * 100).toFixed(1)}%: leave-one-out (${MD.folds}-fold for odds) and walk-forward, earlier listings predicting the later half. ` +
+    'Switch any term, the placebo included, to refit your own model in the sandbox.</p></div><div class="evidence">' +
+    `<div class="panel">${table(`Value if launched: median miss, ${L.comps} priced comps`, ['Term', 'LOO', 'Walk-fwd', ''], vRows)}<p class="legend">Comps pass the rule's tests and own their token. Walk-forward prices the ${T.wf_value} latest-listed from those before.${size ? ` Doubling TVL multiplies value by ${times(2 ** size.b)}, not x2 (slope ${size.b.toFixed(2)} &plusmn; ${size.se.toFixed(2)}).` : ''}</p></div>` +
+    `<div class="panel">${table(`Token odds: Brier (AUC), ${radar.peers} peers`, ['Term', 'K-fold', 'Walk-fwd', ''], oRows)}<p class="legend">Peers, token or not, pass the rule's tests and have no tokened sibling. Lower Brier is better.</p></div>` +
+    `<div class="panel">${table('Is the printed range honest?', ['Band', 'Stated', 'LOO', 'Walk-fwd'], hRows)}<p class="legend">Bands are leave-one-out error quantiles. ${MD.boot} bootstrap refits give rank ranges and &plusmn; s.e.</p></div></div>`;
+}
+
+function sandboxView() {
+  const key = `${state.sv}|${state.so}`;
+  const mine = sandboxes[key] || (sandboxes[key] = M.buildRadar(window.RADAR_SNAPSHOT, { value: picked('sv'), odds: picked('so') }));
   const line = (label, fit, own, show, better) => tr([td(label), num(show(fit)), td(show(own), `r num ${fit === own ? '' : better(own, fit) ? 'ok' : 'bad'}`)]);
   const low = (x, y) => x < y;
   const [a, b, o, d] = [T.value.score, mine.tests.value.score, T.odds.score, mine.tests.odds.score];
@@ -207,11 +214,7 @@ function modelView() {
     const was = bySlug.get(r.slug).rank;
     return tr([td(`${r.rank}. ${esc(r.name)}`), num(M.usd(r.implied_value_usd)), td(was === r.rank ? 'same' : `${was > r.rank ? 'up' : 'down'} from ${was}`, `r num ${was > r.rank ? 'up' : was < r.rank ? 'down' : ''}`)]);
   });
-  return `<div class="ev-head"><h2>Out-of-sample evidence</h2><p>A term stays only if it cuts both held-out errors by ${(MD.margin * 100).toFixed(1)}%: leave-one-out (${MD.folds}-fold for odds) and walk-forward, earlier listings predicting the later half. ` +
-    `Switch any term, the placebo included, to refit your own model. <button type="button" class="reset" data-fitted>Back to the fitted model</button></p></div><div class="evidence">` +
-    `<div class="panel">${table(`Value if launched: median miss, ${L.comps} priced comps`, ['Term', 'LOO', 'Walk-fwd', ''], vRows)}<p class="legend">Comps pass the rule's tests and own their token. Walk-forward prices the ${T.wf_value} latest-listed from those before.${size ? ` Doubling TVL multiplies value by ${times(2 ** size.b)}, not x2 (slope ${size.b.toFixed(2)} &plusmn; ${size.se.toFixed(2)}).` : ''}</p></div>` +
-    `<div class="panel">${table(`Token odds: Brier (AUC), ${radar.peers} peers`, ['Term', 'K-fold', 'Walk-fwd', ''], oRows)}<p class="legend">Peers, token or not, pass the rule's tests and have no tokened sibling. Lower Brier is better.</p></div>` +
-    `<div class="panel">${table('Is the printed range honest?', ['Band', 'Stated', 'LOO', 'Walk-fwd'], hRows)}<p class="legend">Bands are leave-one-out error quantiles. ${MD.boot} bootstrap refits give rank ranges and &plusmn; s.e.</p></div></div><div class="evidence pair">` +
+  return '<p class="note">Your terms, switched above, against the fitted ones on the same held-out tests. <button type="button" class="reset" data-fitted>Back to the fitted model</button></p><div class="evidence pair">' +
     `<div class="panel">${table('Your terms against the fitted ones', ['Held-out test', 'Fitted', 'Yours'], [line('Value miss, LOO', a.loo, b.loo, times, low), line('Value miss, walk-fwd', a.wf, b.wf, times, low),
       line('Odds Brier, k-fold', o.brier, d.brier, f3, low), line('Odds Brier, walk-fwd', o.wf, d.wf, f3, low),
       line('P25-P75 hits, walk-fwd', T.honesty[0].wf, mine.tests.honesty[0].wf, pc, (x, y) => Math.abs(x - 0.5) < Math.abs(y - 0.5))])}<p class="legend">Green beats the fitted model, red loses.</p></div>` +
@@ -220,7 +223,7 @@ function modelView() {
 
 function renderView() {
   const view = el('view');
-  if (state.tab === 'model') view.innerHTML = modelView();
+  if (state.tab === 'sandbox') view.innerHTML = sandboxView();
   else if (state.tab === 'aside') view.innerHTML = asideView();
   else {
     const list = visibleRows();
@@ -249,7 +252,7 @@ function renderDrawer() {
     `<h2 id="d-title">${esc(r.name)} ${chip(r)} ${verdictChip(r)}</h2>` +
     `<p class="psub wide">${esc(r.category)} &middot; ${esc(chainList(r.chains, 6))}${r.listed_at ? ` &middot; listed ${esc(r.listed_at)}` : ''}${r.family ? ` &middot; name family: ${esc(r.family)}` : ''}</p></div>` +
     '<button type="button" class="close" data-close>Close</button></header><div class="detail"><section>' +
-    `<div class="headline">${box(M.usd(v.implied), 'implied value')}${box(`${M.usd(v.p25)}-${M.usd(v.p75)}`, `P25-P75; P10-P90 ${M.usd(v.p10)}-${M.usd(v.p90)}`)}${box(M.usd(P.hourly), 'net per hour of your time')}</div>` +
+    `<div class="headline">${box(M.usd(v.implied), 'implied value')}${box(`${M.usd(v.p25)}-${M.usd(v.p75)}`, `P25-P75; P10-P90 ${M.usd(v.p10)}-${M.usd(v.p90)}`)}${box(M.usd(P.hourly), 'net per hour')}</div>` +
     `<h3>Value if launched</h3><table class="build"><tbody>${line('Curve', 'market cap at the reference TVL', M.usd(v.value_parts.base))}${parts(v.value_parts)}` +
     `${line('= if launched', `fitted on ${L.comps} priced comps`, M.usd(v.launch), 'total')}</tbody></table>` +
     `<h3>Token odds</h3><table class="build"><tbody>${line('Base odds', 'logistic intercept, as odds', v.odds_parts.base.toFixed(2))}${parts(v.odds_parts)}` +
@@ -294,10 +297,10 @@ document.addEventListener('click', (e) => {
   if ('scope' in ds) return update({ scope: ds.scope });
 });
 el('view').addEventListener('click', (e) => { const row = e.target.closest('tr[data-slug]'); if (row && !e.target.closest('button')) openDrawer(row.dataset.slug); });
-el('view').addEventListener('change', (e) => {
+el('ledger').addEventListener('change', (e) => {
   const t = e.target;
   const k = t.dataset.sb;
-  if (k) update({ [k]: MD[k === 'sv' ? 'value_terms' : 'odds_terms'].filter((x) => (x === t.value ? t.checked : picked(k).includes(x))).join(',') });
+  if (k) update({ tab: 'sandbox', [k]: MD[k === 'sv' ? 'value_terms' : 'odds_terms'].filter((x) => (x === t.value ? t.checked : picked(k).includes(x))).join(',') });
 });
 el('view').addEventListener('keydown', (e) => {
   const row = e.target.closest('tr[data-slug]');
@@ -311,7 +314,7 @@ document.addEventListener('keydown', (e) => {
 
 /** Command palette: views, filters and every ranked protocol, filtered as you type; arrows and Enter pick. */
 const COMMANDS = [
-  ['Board', { tab: 'board' }], ['Model tests and sandbox', { tab: 'model' }], ['Set aside', { tab: 'aside' }],
+  ['Board', { tab: 'board' }], ['Model sandbox', { tab: 'sandbox' }], ['Set aside', { tab: 'aside' }],
   ['Farm verdicts', { tab: 'board', verdict: 'farm' }], ['Watchlist only', { tab: 'board', scope: 'watchlist' }], ['Early finds only', { tab: 'board', scope: 'early' }],
   ['Reset filters', CLEAR],
 ].map(([label, run]) => ({ label, run, note: 'command' }));
