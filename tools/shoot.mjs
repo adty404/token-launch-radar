@@ -1,7 +1,7 @@
-// Re-takes the four screenshots from the page main.ts writes, with headless Chrome, 1440 wide:
-// the board, a protocol's detail view, the model's tests and a filtered view. Each view is a URL hash
-// the page reads, so the shots are reproducible. A PNG over 350 KB is re-encoded as JPEG (macOS sips) to keep the dossier
-// inside its 1.5 MiB cap.
+// Re-takes the three screenshots from the page main.ts writes, with headless Chrome, 1440 wide: the
+// evidence-first board, a protocol's detail view and a filtered view. Each view is a URL hash the page
+// reads, so the shots are reproducible. A PNG over 500 KB is re-encoded as JPEG (macOS sips) to keep each
+// under the dossier's 512 KiB cap.
 //
 //   node tools/shoot.mjs <snapshot.json> [chrome binary]
 
@@ -17,10 +17,9 @@ const out = join(root, 'out');
 const shots = join(root, 'screenshots');
 
 const VIEWS = [
-  ['1-board', '', 900],
-  ['2-detail', '#p=hive-protocol', 900],
-  ['3-model', '#tab=model', 1130],
-  ['4-filtered', '#verdict=farm&scope=early&sort=per1k&dir=desc', 900],
+  ['1-board', '', 1440],
+  ['2-detail', '#p=b14g', 900],
+  ['3-filtered', '#ev=0&verdict=farm&sort=hour&dir=desc', 900],
 ];
 
 rmSync(out, { recursive: true, force: true });
@@ -30,7 +29,7 @@ for (const name of readdirSync(shots)) rmSync(join(shots, name));
 for (const [name, hash, height] of VIEWS) {
   const png = join(shots, `${name}.png`);
   execFileSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', `--window-size=1440,${height}`, `--screenshot=${png}`, `file://${out}/dashboard/index.html${hash}`], { stdio: 'ignore' });
-  if (statSync(png).size > 350_000) {
+  if (statSync(png).size > 500_000) {
     execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', png, '--out', join(shots, `${name}.jpg`)], { stdio: 'ignore' });
     rmSync(png);
   }

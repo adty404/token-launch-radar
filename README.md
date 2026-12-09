@@ -6,27 +6,31 @@
 
 A token launch radar for make.fun's `token-radar-01` bounty. It reads a sealed DefiLlama snapshot, finds the protocols that record no token, ranks them by what a launch would be worth, and gives each one a farm plan with the cost and time of every step. Everything is computed from the snapshot's own figures; no protocol is named in the code.
 
-## The model (radar-fit-3)
+## The model (radar-fit-4)
 
 `implied value = value if launched x token odds`
 
-- **Value if launched**: a Huber-weighted ridge regression of ln(market cap) on ln(TVL), sector and 7-day TVL growth, fitted on the snapshot's 128 traded tokens. The TVL elasticity comes out at 0.56: doubling TVL multiplies market cap by about 1.47, which is why a flat multiple overvalues the largest protocols.
-- **Token odds**: a logistic ridge regression of "carries a token" over all 758 protocols, on ln(TVL), sector, category, time tracked (for a board row, its time with no token; flagged when no start date is on record) and 7-day growth. A name-family term is fitted as a control: the siblings of a tokened protocol are listed with its token, so without the control that listing habit leaks into the other terms. Board rows are scored as their own launch, with the control at 0. For a pre-token protocol the odds read as the share of protocols like it that carry a token of their own.
-- **Every term is tested held out before it is kept.** Forward selection adds a candidate term only if it improves both of its fit's tests: leave-one-out median miss and rank correlation for value, 5-fold AUC and Brier score for odds. On this snapshot the value curve misses a held-out market cap by a median factor of 3.21, against 5.09 for one flat multiple; category and time tracked fail the value test and are dropped. The odds reach a held-out AUC of 0.83 and a Brier score of 0.165, against 0.248 for the base rate (0.77 and 0.193 before the family control).
-- **Ranges**: 100 seeded bootstrap refits of both fits give each row a 10th-90th percentile value range and a 5th-95th percentile rank range.
-- **Ledger**: every protocol in the snapshot is accounted for: 173 ranked, 128 with a traded token, 288 with a token on record but no market cap, 169 set aside with the reason.
+- **Peers**: the board is ranked against the 442 protocols that pass the watchlist rule's tests, token or not. Bridges, liquid staking and exchange products are priced in another regime, so they never rank and never fit the curve.
+- **Value if launched**: a Huber-weighted ridge regression of ln(market cap) on ln(TVL), fitted on the 92 peers whose token trades. The slope is 0.38 ± 0.09: doubling TVL multiplies market cap by about 1.30, which is why one flat multiple overvalues the largest protocols.
+- **Token odds**: a logistic ridge regression of "records a token" over the 442 peers, on TVL size, category, years listed (capped at 3, flagged where no date is on record) and 7-day growth.
+- **Every term is tested out of sample before it is kept.** Forward selection adds a candidate only if it lowers the held-out error of two tests by at least 0.5%: leave-one-out (5-fold for odds), and walk-forward, where the protocols listed earlier predict those listed later. A placebo term (another row's growth) is offered to both fits and rejected by both.
+  - Value: the median miss on a held-out market cap is x3.49 leave-one-out and x2.34 walk-forward, against x4.68 and x5.12 for one flat multiple. Category, growth, years listed and chain count all fail and are dropped.
+  - Odds: the Brier score is 0.189 k-fold and 0.221 walk-forward (AUC 0.78 and 0.65), against 0.248 and 0.329 for the base rate. Chain count fails.
+- **Range honesty**: each row's P25-P75 and P10-P90 bands are quantiles of the leave-one-out errors. On the 46 latest-listed tokens they never saw, 54% fall inside P25-P75 and 78% inside P10-P90, against the stated 50% and 80%.
+- **Ranges**: 100 seeded bootstrap refits give each row a rank range and each coefficient its standard error.
+- **Ledger**: all 758 protocols are accounted for: 173 ranked (40 watchlist, 133 early), 128 with a traded token, 288 with a token on record but no price, 169 set aside with the reason. The page checks the ledger, the ranks and board.json's totals against its own refit and shows each check.
 
 The board is the 40-protocol watchlist plus the pre-token protocols below its $50M floor that pass the same rule. Protocols that fail it (bridges, liquid staking, exchange products, version markers, an inferred DefiLlama parent, or a name shared with a protocol whose token is on record) are set aside with the reason.
 
-Each farm plan picks the cheapest of the protocol's largest chains, sizes the deposit at three times its break-even (fees against the model's payoff from a 7.5% community allocation shared pro rata to TVL), and lists every step with its cost and time. A verdict reads the result: **Farm** needs at least $5 per $1K after fees over 90 days and 30% odds, **Skip** is under $1.50 per $1K or 15% odds, and anything between, or with TVL down 15% in a week, is **Watch**. Large-TVL protocols mostly land on Skip: their allocation is shared across too much capital.
+Each farm plan picks the cheapest of the protocol's largest chains and costs every step in fees and minutes. The drop is the implied value x a community share (7.5% by default), pro rata to the plan's slice of TVL; net is the drop less fees, and net per hour divides by the time the steps take. A verdict reads the result: **Skip** when fees beat the drop or the odds are under 15%; **Farm** when net beats the T-bill carry on the capital plus $25 an hour, at 30%+ odds and no 15% weekly TVL fall; **Watch** otherwise. Plan size, share and horizon are controls on the page, and every verdict recomputes.
 
 ## Layout
 
 - `main.ts`: the program. Runs the model, checks the board against the gate, writes `/output`.
 - `dashboard/model.js`: the model, shared by `main.ts` and the page, so the page refits board.json from the raw snapshot and shows that they match.
-- `dashboard/`: the static page (no network, no framework): a sortable, filterable board, a detail view per protocol showing how its value and odds are built, the model's fits and held-out tests, and the set-aside list. View state lives in the URL hash.
+- `dashboard/`: the static page (no network, no framework): the held-out tests, ledger and integrity checks first; then a sortable, filterable board with farm controls and CSV export, a detail view per protocol showing how its value and odds are built, and the set-aside list. View state lives in the URL hash.
 - `vendor/makefun-board.ts`: make.fun's dossier library, from the kit.
-- `tools/shoot.mjs`: re-takes the four screenshots with headless Chrome.
+- `tools/shoot.mjs`: re-takes the three screenshots with headless Chrome.
 
 ## Run it
 

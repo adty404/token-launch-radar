@@ -8,7 +8,6 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#view">Skip to the board</a>
 <header class="top">
   <div class="brand">
     <svg class="glyph" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="4"/><path d="M16 16 L28 9"/><circle class="blip" cx="23" cy="11" r="2"/></svg>
@@ -18,13 +17,15 @@
 </header>
 <main id="app" aria-busy="true">
   <section class="hero" id="hero"></section>
+  <section class="kpis" id="kpis" aria-label="Headline tests"></section>
+  <section id="evidence" aria-label="Evidence"></section>
   <nav class="tabs" role="tablist" aria-label="Views" id="tabs"></nav>
   <form class="filters" id="filters" role="search" onsubmit="return false"></form>
   <section id="view" tabindex="-1"></section>
 </main>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" hidden></aside>
 <div class="scrim" id="scrim" hidden></div>
-<noscript><p class="note">Turn JavaScript on: the radar is computed in the page.</p></noscript>
+<noscript><p class="note">Turn JavaScript on: the radar is computed in the page from the snapshot.</p></noscript>
 <script src="../data.js"></script>
 <script src="model.js"></script>
 <script src="app.js"></script>

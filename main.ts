@@ -32,8 +32,8 @@ interface Protocol {
 }
 interface Snapshot { as_of: string; source: string; floor_usd: number; protocols: Protocol[]; watchlist: string[] }
 interface BoardRow { rank: number; slug: string; name: string; implied_value_usd: number; farm_steps: string[]; [extra: string]: unknown }
-interface Plan { verdict: string; capital: number; cost: number; chain: string }
-interface Value { age_days: number | null; launch: number; odds: number; low: number; high: number; rank_lo: number; rank_hi: number }
+interface Plan { verdict: string; capital: number; fees: number; drop: number; net: number; hourly: number; chain: string }
+interface Value { age_days: number | null; launch: number; odds: number; p10: number; p25: number; p75: number; p90: number; rank_lo: number; rank_hi: number }
 interface RadarRow { rank: number; slug: string; name: string; implied_value_usd: number; farm_steps: string[]; scope: string; category: string | null; chains: string[]; tvl_usd: number; change_7d: number | null; value: Value; plan: Plan }
 interface Radar { rows: RadarRow[]; setAside: unknown[]; live: unknown[]; model: { version: string } }
 
@@ -48,8 +48,9 @@ function boardRow(r: RadarRow): BoardRow {
   return {
     rank: r.rank, slug: r.slug, name: r.name, implied_value_usd: r.implied_value_usd, farm_steps: r.farm_steps,
     scope: r.scope, category: r.category, chains: r.chains, tvl_usd: r.tvl_usd, change_7d: r.change_7d, age_days: v.age_days,
-    value_if_launched_usd: Math.round(v.launch), token_odds: Number(v.odds.toFixed(4)), implied_p10_usd: v.low, implied_p90_usd: v.high, rank_p5: v.rank_lo, rank_p95: v.rank_hi,
-    farm_verdict: r.plan.verdict, farm_capital_usd: r.plan.capital, farm_cost_usd: Number(r.plan.cost.toFixed(2)), farm_chain: r.plan.chain,
+    value_if_launched_usd: Math.round(v.launch), token_odds: Number(v.odds.toFixed(4)), implied_p10_usd: v.p10, implied_p25_usd: v.p25, implied_p75_usd: v.p75, implied_p90_usd: v.p90,
+    rank_p5: v.rank_lo, rank_p95: v.rank_hi, farm_verdict: r.plan.verdict, farm_capital_usd: r.plan.capital, farm_drop_usd: Number(r.plan.drop.toFixed(2)),
+    farm_fees_usd: Number(r.plan.fees.toFixed(2)), farm_net_usd: Number(r.plan.net.toFixed(2)), farm_net_per_hour_usd: Number(r.plan.hourly.toFixed(2)), farm_chain: r.plan.chain,
   };
 }
 
