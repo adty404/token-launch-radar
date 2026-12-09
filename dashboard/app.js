@@ -1,5 +1,5 @@
 /* Launch Radar page: refits the radar from data.js's raw snapshot, checks it against board.json (RADAR_BOARD),
- * and shows the evidence first, then the board, compare, set-aside list and a drawer per protocol. State: URL hash. */
+ * and shows the evidence first, then the board, a model sandbox, the set-aside list and a drawer per protocol. State: URL hash. */
 (function () {
 'use strict';
 const M = window.RadarModel;
@@ -21,7 +21,7 @@ const f3 = (x) => x.toFixed(3);
 const chainList = (cs, n) => (cs.length > n ? `${cs.slice(0, n).join(', ')} +${cs.length - n}` : cs.join(', '));
 const VERDICTS = { farm: 'Farm', watch: 'Watch', skip: 'Skip' };
 
-const DEFAULTS = { tab: 'board', q: '', cat: '', scope: '', verdict: '', sort: 'rank', dir: 'asc', p: '', plan: '10000', share: '7.5', wk: '13', ev: '1', pin: '' };
+const DEFAULTS = { tab: 'board', q: '', cat: '', scope: '', verdict: '', sort: 'rank', dir: 'asc', p: '', plan: '10000', share: '7.5', wk: '13', ev: '1', sv: radar.fits.value_terms.join(','), so: radar.fits.odds_terms.join(',') };
 const CLEAR = { q: '', cat: '', scope: '', verdict: '', plan: '10000', share: '7.5', wk: '13' };
 let state = readHash();
 
@@ -37,9 +37,6 @@ function writeHash() {
   const next = h.toString();
   try { history.replaceState(null, '', next ? `#${next}` : location.pathname); } catch (e) { location.hash = next; }
 }
-/** Pinned rows, up to four, feed the compare view. */
-const pins = () => state.pin.split(',').filter((s) => bySlug.has(s));
-const togglePin = (slug) => { const p = pins(); update({ pin: (p.includes(slug) ? p.filter((s) => s !== slug) : p.concat(slug).slice(-4)).join(',') }); };
 /** Farm plans follow the reader's plan size, share and horizon. */
 const planOpts = () => ({ plan: Number(state.plan), share: Number(state.share) / 100, weeks: Number(state.wk) });
 function replan() { for (const r of rows) { r.plan = M.farmPlan(r, r.value, planOpts()); } }
@@ -107,8 +104,7 @@ function kpis() {
     k('Range honesty', `${pc(H[0].wf)} / ${pc(H[1].wf)}`, 'later-listed caps in P25-P75 / P10-P90; stated 50% / 80%') +
     k('Token odds, Brier', `${f3(os.brier)} / ${f3(os.wf)}`, `k-fold / walk-forward; base rate ${f3(T.base.brier)} / ${f3(T.base.wf)}; AUC ${os.auc.toFixed(2)}`) +
     k('Terms that survived', `${kept(T.value)}/${T.value.steps.length} &middot; ${kept(T.odds)}/${T.odds.steps.length}`, 'value / odds: each lowers both held-out errors; placebo fails') +
-    k('Worth farming', `${farm} of ${rows.length}`, `clear T-bill carry + ${M.usd(MD.farm_hour)}/hour at ${M.usd(Number(state.plan))}, ${state.wk} weeks`) +
-    k('Watchlist ranked', `${watched} / ${radar.watchlist}`, `+${rows.length - watched} early rows below the floor`);
+    k('Worth farming', `${farm} of ${rows.length}`, `clear T-bill carry + ${M.usd(MD.farm_hour)}/hour at ${M.usd(Number(state.plan))}, ${state.wk} weeks`);
 }
 
 function evidence() {
@@ -130,7 +126,7 @@ function evidence() {
   return `<div class="ev-head"><h2>Out-of-sample evidence</h2><p>A term stays only if it cuts both held-out errors by ${(MD.margin * 100).toFixed(1)}%: leave-one-out (${MD.folds}-fold for odds) and walk-forward, earlier listings predicting the later half. ` +
     `<button type="button" class="reset" data-ev="0">Hide evidence</button></p></div><div class="evidence">` +
     `<div class="panel">${table(`Value if launched: median miss, ${L.comps} priced comps`, ['Term, in order', 'LOO', 'Walk-fwd', ''], vRows)}<p class="legend">Comps pass the watchlist rule's tests; bridge, staked and exchange tokens are another regime. Walk-forward prices the ${T.wf_value} latest-listed from those before.</p></div>` +
-    `<div class="panel">${table(`Token odds: Brier (AUC), ${radar.peers} peers`, ['Term, in order', 'K-fold', 'Walk-fwd', ''], oRows)}<p class="legend">Peers: every protocol the rule's tests let through, token or not. Lower Brier is better.</p></div>` +
+    `<div class="panel">${table(`Token odds: Brier (AUC), ${radar.peers} peers`, ['Term, in order', 'K-fold', 'Walk-fwd', ''], oRows)}<p class="legend">Peers pass the rule's tests, token or not. Lower Brier is better.</p></div>` +
     `<div class="panel">${table('Is the printed range honest?', ['Band', 'Stated', 'LOO', 'Walk-fwd'], hRows)}<p class="legend">Bands: leave-one-out error quantiles, checked walk-forward on unseen tokens. ${MD.boot} bootstrap refits give rank ranges and &plusmn; s.e.</p><ul class="says">${reading.map((x) => `<li>${x}</li>`).join('')}</ul></div></div>`;
 }
 
@@ -149,7 +145,7 @@ function renderShell() {
     `Token odds: a logistic fit over ${radar.peers} peers from ${terms(radar.fits.odds_terms)}. Every coefficient is fitted here and tested held-out; none is hand-set.</p>`;
   el('kpis').innerHTML = kpis();
   el('evidence').innerHTML = state.ev === '0' ? '' : ledger() + evidence();
-  const tabs = [['board', 'Board', rows.length], ['compare', 'Compare', pins().length], ['aside', 'Set aside', radar.setAside.length]];
+  const tabs = [['board', 'Board', rows.length], ['sandbox', 'Model sandbox', ''], ['aside', 'Set aside', radar.setAside.length]];
   el('tabs').innerHTML = tabs.map(([id, label, n]) => `<button role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${label}<span>${n}</span></button>`).join('') +
     (state.ev === '0' ? '<button type="button" class="reset" data-ev="1">Show evidence</button>' : '');
 }
@@ -192,11 +188,11 @@ const meter = (share, cls) => `<s class="${cls || ''}"><i style="width:${Math.ma
 function boardTable(list) {
   if (!list.length) return '<div class="empty">No protocol matches these filters. <button type="button" class="reset" data-reset>Clear filters</button></div>';
   const span = Math.log10(topValue) - 5;
-  const head = `<tr><th>Pin</th>${sortHead('rank', '# Range')}${sortHead('name', 'Protocol')}${sortHead('tvl', 'TVL', 1)}${sortHead('change', '7d', 1)}${sortHead('age', 'No token for', 1)}` +
+  const head = `<tr>${sortHead('rank', '# Range')}${sortHead('name', 'Protocol')}${sortHead('tvl', 'TVL', 1)}${sortHead('change', '7d', 1)}${sortHead('age', 'No token for', 1)}` +
     `${sortHead('odds', 'Token odds', 1)}${sortHead('launch', 'If it launches', 1)}${sortHead('value', 'Implied value, P25-P75', 1)}${sortHead('net', 'Verdict, net of fees', 1)}${sortHead('hour', 'Net / hour', 1)}</tr>`;
   const body = list.map((r) => {
     const v = r.value;
-    return `<tr tabindex="0" data-slug="${esc(r.slug)}"><td><button type="button" class="pin" data-pin="${esc(r.slug)}" aria-pressed="${pins().includes(r.slug)}" aria-label="Pin ${esc(r.name)}">Pin</button></td><td class="rank num">${r.rank}<div class="range">${v.rank_lo}-${v.rank_hi}</div></td>` +
+    return `<tr tabindex="0" data-slug="${esc(r.slug)}"><td class="rank num">${r.rank}<div class="range">${v.rank_lo}-${v.rank_hi}</div></td>` +
       `<td><div class="pname">${esc(r.name)} ${chip(r)}</div><div class="psub">${esc(r.category)} &middot; ${esc(chainList(r.chains, 2))}</div></td>` +
       `<td class="r num">${M.usd(r.tvl_usd)}</td><td class="r num ${tone(r.change_7d)}">${pct(r.change_7d)}</td><td class="r num">${age(v.age_days)}</td>` +
       `<td class="r"><div class="bar">${meter(v.odds, 'odds')}<span class="num">${pc(v.odds)}</span></div></td><td class="r num">${M.usd(v.launch)}</td>` +
@@ -213,32 +209,32 @@ function asideView() {
     `<div class="table-wrap"><table aria-label="Set aside"><thead><tr><th>Protocol</th><th>Category</th><th class="r">TVL</th><th>Why it is set aside</th></tr></thead><tbody>${list}</tbody></table></div>`;
 }
 
-/** Pinned protocols side by side; the best of each comparable line is marked. */
-function compareView() {
-  const list = pins().length ? pins().map((s) => bySlug.get(s)) : rows.slice(0, 3);
-  const line = (label, show, key, hi) => {
-    const xs = key ? list.map(key) : [];
-    const best = hi ? Math.max(...xs) : Math.min(...xs);
-    return tr([td(label), ...list.map((r, i) => td(show(r), `r num${key && list.length > 1 && xs[i] === best ? ' ok' : ''}`))]);
-  };
-  const factor = (part, label) => (t) => line(`${label} &times; ${esc(M.TERMS[t].label)}`, (r) => times(r.value[part].terms.find((x) => x.term === t).factor));
-  const body = [
-    line('Rank (5-95% of refits)', (r) => `${r.rank} (${r.value.rank_lo}-${r.value.rank_hi})`, (r) => r.rank), line('TVL', (r) => M.usd(r.tvl_usd)),
-    line('7-day TVL', (r) => pct(r.change_7d)), line('No token for', (r) => age(r.value.age_days)),
-    ...radar.fits.value_terms.map(factor('value_parts', 'Value')), line('If it launches', (r) => M.usd(r.value.launch), (r) => r.value.launch, 1),
-    ...radar.fits.odds_terms.map(factor('odds_parts', 'Odds')), line('Token odds', (r) => pc(r.value.odds), (r) => r.value.odds, 1),
-    line('Implied value', (r) => M.usd(r.implied_value_usd), (r) => r.implied_value_usd, 1), line('P25-P75', (r) => `${M.usd(r.value.p25)}-${M.usd(r.value.p75)}`),
-    line('Farm plan', (r) => esc(`${r.plan.label}, ${r.plan.chain}`)),
-    line('Net / hour', (r) => M.usd(r.plan.hourly), (r) => r.plan.hourly, 1), line('Verdict', verdictChip),
-  ];
-  const head = list.map((r) => `<th class="r"><button type="button" data-open="${esc(r.slug)}">${esc(r.name)}</button> ${pins().includes(r.slug) ? `<button type="button" class="reset" data-pin="${esc(r.slug)}">Unpin</button>` : ''}</th>`).join('');
-  return `<p class="note">${pins().length ? 'Green marks the best of each line.' : 'Top 3 shown: pin up to four board rows to compare them.'} Factors multiply the curve value and base odds.</p>` +
-    `<div class="table-wrap"><table class="cmp" aria-label="Compare"><thead><tr><th>Line</th>${head}</tr></thead><tbody>${body.join('')}</tbody></table></div>`;
+/** Sandbox: the reader's own terms, refitted and scored held-out. */
+const picked = (k) => state[k].split(',').filter((t) => M.TERMS[t]);
+const sandboxes = {};
+function sandboxView() {
+  const key = `${state.sv}|${state.so}`;
+  const mine = sandboxes[key] || (sandboxes[key] = M.buildRadar(window.RADAR_SNAPSHOT, { value: picked('sv'), odds: picked('so') }));
+  const box = (k, all, title) => `<fieldset class="terms"><legend>${title}</legend>${all.map((t) => `<label><input type="checkbox" id="${k}-${t}" data-sb="${k}" value="${t}"${picked(k).includes(t) ? ' checked' : ''}> ${esc(M.TERMS[t].label)}</label>`).join('')}</fieldset>`;
+  const line = (label, fit, own, show, better) => tr([td(label), num(show(fit)), td(show(own), `r num ${fit === own ? '' : better(own, fit) ? 'ok' : 'bad'}`)]);
+  const low = (a, b) => a < b;
+  const [a, b, c, d] = [T.value.score, mine.tests.value.score, T.odds.score, mine.tests.odds.score];
+  const moved = mine.rows.filter((r) => bySlug.get(r.slug).rank !== r.rank).length;
+  const top = mine.rows.slice(0, 10).map((r) => {
+    const was = bySlug.get(r.slug).rank;
+    return tr([td(`${r.rank}. ${esc(r.name)}`), num(M.usd(r.implied_value_usd)), td(was === r.rank ? 'same' : `${was > r.rank ? 'up' : 'down'} from ${was}`, `r num ${was > r.rank ? 'up' : was < r.rank ? 'down' : ''}`)]);
+  });
+  return `<p class="note">Switch terms on or off: both models refit on this snapshot and face the same held-out tests. Green beats the fitted model, red loses; it keeps a term only if it wins both by ${(MD.margin * 100).toFixed(1)}%. Try the placebo. <button type="button" class="reset" data-fitted>Back to the fitted model</button></p>` +
+    `<div class="evidence"><div class="panel">${box('sv', MD.value_terms, 'Value if launched')}${box('so', MD.odds_terms, 'Token odds')}</div>` +
+    `<div class="panel">${table('Held-out tests', ['Test', 'Fitted', 'Yours'], [line('Value miss, LOO', a.loo, b.loo, times, low), line('Value miss, walk-fwd', a.wf, b.wf, times, low),
+      line('Odds Brier, k-fold', c.brier, d.brier, f3, low), line('Odds Brier, walk-fwd', c.wf, d.wf, f3, low), line('Odds AUC, walk-fwd', c.wf_auc, d.wf_auc, f3, (x, y) => x > y),
+      line('P25-P75 hits, walk-fwd', T.honesty[0].wf, mine.tests.honesty[0].wf, pc, (x, y) => Math.abs(x - 0.5) < Math.abs(y - 0.5))])}</div>` +
+    `<div class="panel">${table(`Your top 10: ${moved} of ${rows.length} ranks move`, ['Protocol', 'Implied', 'Fitted rank'], top)}</div></div>`;
 }
 
 function renderView() {
   const view = el('view');
-  if (state.tab === 'compare') view.innerHTML = compareView();
+  if (state.tab === 'sandbox') view.innerHTML = sandboxView();
   else if (state.tab === 'aside') view.innerHTML = asideView();
   else {
     const list = visibleRows();
@@ -256,7 +252,7 @@ function renderDrawer() {
   const P = r.plan;
   const describe = {
     size: `${M.usd(r.tvl_usd)} against the curve's ${M.usd(Math.exp(MD.tvl_center))} reference`, category: r.category, growth: `7-day TVL ${pct(r.change_7d)}`,
-    age: v.age_days === null ? 'no listing date on record' : `${age(v.age_days)} listed, all with no token`, chains: `${r.chains.length} chains`,
+    age: v.age_days === null ? 'no listing date on record' : `${age(v.age_days)} listed, all with no token`,
   };
   const line = (a, why, n, cls) => tr([td(a), td(why, 'why'), td(n, 'num')], cls);
   const parts = (ps) => ps.terms.map((t) => line(`&times; ${esc(t.label)}`, esc(describe[t.term]), times(t.factor))).join('');
@@ -316,8 +312,7 @@ document.addEventListener('click', (e) => {
   const ds = t.dataset;
   if (ds.sort) return update({ sort: ds.sort, dir: state.sort === ds.sort ? (state.dir === 'asc' ? 'desc' : 'asc') : ds.sort === 'rank' || ds.sort === 'name' ? 'asc' : 'desc' });
   if (ds.tab) return update({ tab: ds.tab });
-  if (ds.pin) return togglePin(ds.pin);
-  if (ds.open) return openDrawer(ds.open);
+  if ('fitted' in ds) return update({ sv: DEFAULTS.sv, so: DEFAULTS.so });
   if (ds.ev) return update({ ev: ds.ev });
   if ('csv' in ds) return exportCsv();
   if ('reset' in ds) return update(CLEAR);
@@ -325,6 +320,11 @@ document.addEventListener('click', (e) => {
   if ('scope' in ds) return update({ scope: ds.scope });
 });
 el('view').addEventListener('click', (e) => { const row = e.target.closest('tr[data-slug]'); if (row && !e.target.closest('button')) openDrawer(row.dataset.slug); });
+el('view').addEventListener('change', (e) => {
+  const t = e.target;
+  const k = t.dataset.sb;
+  if (k) update({ [k]: MD[k === 'sv' ? 'value_terms' : 'odds_terms'].filter((x) => (x === t.value ? t.checked : picked(k).includes(x))).join(',') });
+});
 el('view').addEventListener('keydown', (e) => {
   const row = e.target.closest('tr[data-slug]');
   if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDrawer(row.dataset.slug); }

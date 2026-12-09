@@ -34,7 +34,7 @@ main{padding:var(--s4) var(--s6) var(--s6);max-width:var(--page);margin:0 auto}
 .hero h1 em{font-style:normal;color:var(--signal)}
 .formula,.note{margin:0 0 var(--s3);color:var(--muted);max-width:var(--prose)}
 .formula b{color:var(--text);font-weight:600}
-.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--s2);margin-bottom:var(--s3)}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--s2);margin-bottom:var(--s3)}
 .kpi,.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:var(--s2) var(--s3)}
 .kpi span{display:block;color:var(--muted);font-size:var(--t-xs)}
 .kpi span:first-child{text-transform:uppercase;letter-spacing:.06em;font-size:var(--t-2xs)}
@@ -95,10 +95,9 @@ td.rank{color:var(--muted)}
 .psub{color:var(--muted);font-size:var(--t-sm);max-width:var(--col-sub);overflow:hidden;text-overflow:ellipsis}
 .psub.wide{max-width:none;white-space:normal}
 .range{color:var(--faint);font-size:var(--t-xs)}
-.pin{background:none;border:1px solid var(--line);border-radius:var(--r-pill);color:var(--muted);font:var(--t-2xs) var(--sans);padding:1px var(--s2);cursor:pointer}
-.pin[aria-pressed='true']{background:var(--signal-dim);border-color:var(--signal);color:var(--signal)}
-.cmp th button{color:var(--text);text-transform:none;font:600 var(--t-md) var(--sans)}
-.cmp td:first-child{color:var(--muted)}
+.terms{border:0;margin:0 0 var(--s3);padding:0;display:grid;gap:var(--s1);font-size:var(--t-md)}
+.terms legend{font-weight:600;padding-bottom:var(--s1)}
+.terms input{accent-color:var(--signal)}
 .empty{padding:var(--s6);text-align:center;color:var(--muted)}
 
 .chip{display:inline-block;font:600 var(--t-2xs) var(--sans);letter-spacing:.05em;text-transform:uppercase;padding:1px var(--s2);border-radius:var(--r-pill);vertical-align:middle}

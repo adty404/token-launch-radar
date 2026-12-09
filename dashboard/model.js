@@ -305,10 +305,11 @@ function farmPlan(p, v, o) {
 }
 
 const stepText = (s) => `${s.text} Cost: ${s.cost}. Time: ${s.time}.`;
-const spread = (draws) => draws[0].map((_, j) => { const xs = draws.map((b) => b[j]); const m = sum(xs) / xs.length; return Math.sqrt(sum(xs.map((x) => (x - m) ** 2)) / (xs.length - 1)); });
+const spread = (draws) => (draws[0] || []).map((_, j) => { const xs = draws.map((b) => b[j]); const m = sum(xs) / xs.length; return Math.sqrt(sum(xs.map((x) => (x - m) ** 2)) / (xs.length - 1)); });
 
-/** The radar: term tests, fits, bands, bootstrap ranks, board and ledger. */
-function buildRadar(snapshot) {
+/** The radar: term tests, fits, bands, bootstrap ranks, board and ledger. `fixed` {value, odds} skips selection
+ * and bootstrap, for the page's sandbox. */
+function buildRadar(snapshot, fixed) {
   const all = snapshot.protocols;
   const ages = all.map((p) => ageDays(p, snapshot.as_of)).filter((a) => a !== null).map((a) => Math.min(a / 365, MODEL.age_cap_years));
   const draw = rng(MODEL.seed);
@@ -320,9 +321,10 @@ function buildRadar(snapshot) {
   const watch = new Set(snapshot.watchlist);
 
   const flat = testValue(traded, 'flat', ctx);
-  const valueSel = selectTerms(MODEL.value_terms, flat, (t) => testValue(traded, t, ctx), (a, b) => a.loo < b.loo * (1 - MODEL.margin) && a.wf < b.wf * (1 - MODEL.margin));
+  const sel = (key, ...a) => (fixed ? { kept: fixed[key], score: a[2](fixed[key]), steps: [] } : selectTerms(...a));
+  const valueSel = sel('value', MODEL.value_terms, flat, (t) => testValue(traded, t, ctx), (a, b) => a.loo < b.loo * (1 - MODEL.margin) && a.wf < b.wf * (1 - MODEL.margin));
   const base = testOdds(peers, [], ctx);
-  const oddsSel = selectTerms(MODEL.odds_terms, base, (t) => testOdds(peers, t, ctx), (a, b) => a.brier < b.brier * (1 - MODEL.margin) && a.wf < b.wf * (1 - MODEL.margin));
+  const oddsSel = sel('odds', MODEL.odds_terms, base, (t) => testOdds(peers, t, ctx), (a, b) => a.brier < b.brier * (1 - MODEL.margin) && a.wf < b.wf * (1 - MODEL.margin));
   const vFit = fitValue(traded, valueSel.kept, ctx);
   const oFit = fitOdds(peers, oddsSel.kept, ctx);
 
@@ -358,7 +360,7 @@ function buildRadar(snapshot) {
   const bootRanks = candidates.map(() => []);
   const vDraws = [];
   const oDraws = [];
-  for (let b = 0; b < MODEL.boot; b++) {
+  for (let b = 0; b < (fixed ? 0 : MODEL.boot); b++) {
     const vb = fitValue(traded.map(() => traded[Math.floor(draw() * traded.length)]), valueSel.kept, ctx);
     const ob = fitOdds(peers.map(() => peers[Math.floor(draw() * peers.length)]), oddsSel.kept, ctx, oFit);
     vDraws.push(vb);
