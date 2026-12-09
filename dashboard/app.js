@@ -1,5 +1,6 @@
-/* Launch Radar page: refits the radar from data.js's raw snapshot, checks it against board.json (RADAR_BOARD),
- * and shows the evidence first, then the board, a model sandbox, the set-aside list and a drawer per protocol. State: URL hash. */
+/* Launch Radar page: refits the radar from data.js's raw snapshot, checks it against board.json (RADAR_BOARD), and
+ * shows the headline tests and ledger, then the board, the model's tests with a sandbox, the set-aside list, a drawer
+ * per protocol and a command palette (Ctrl+K). State: URL hash. */
 (function () {
 'use strict';
 const M = window.RadarModel;
@@ -21,7 +22,7 @@ const f3 = (x) => x.toFixed(3);
 const chainList = (cs, n) => (cs.length > n ? `${cs.slice(0, n).join(', ')} +${cs.length - n}` : cs.join(', '));
 const VERDICTS = { farm: 'Farm', watch: 'Watch', skip: 'Skip' };
 
-const DEFAULTS = { tab: 'board', q: '', cat: '', scope: '', verdict: '', sort: 'rank', dir: 'asc', p: '', plan: '10000', share: '7.5', wk: '13', ev: '1', sv: radar.fits.value_terms.join(','), so: radar.fits.odds_terms.join(',') };
+const DEFAULTS = { tab: 'board', q: '', cat: '', scope: '', verdict: '', sort: 'rank', dir: 'asc', p: '', plan: '10000', share: '7.5', wk: '13', sv: radar.fits.value_terms.join(','), so: radar.fits.odds_terms.join(',') };
 const CLEAR = { q: '', cat: '', scope: '', verdict: '', plan: '10000', share: '7.5', wk: '13' };
 let state = readHash();
 
@@ -53,10 +54,10 @@ for (const a of radar.setAside) kinds[a.kind] = (kinds[a.kind] || 0) + 1;
 const L = radar.ledger;
 const watched = rows.filter((r) => r.scope === 'watchlist').length;
 const GROUPS = [
-  ['Ranked: watchlist', watched, 'g1'], ['Ranked: early', rows.length - watched, 'g2'], ['Trades: priced comp', L.comps, 'g3'],
-  ['Trades: other regime', L.trades - L.comps, 'g4'], ['Token, no price', L.recorded, 'g5'], ['Out: bridge', kinds.bridge || 0, 'g6'],
-  ['Out: liquid staking', kinds.staking || 0, 'g7'], ['Out: exchange', kinds.exchange || 0, 'g8'], ['Out: versioned or wrapped', kinds.version || 0, 'g9'],
-  ['Out: off-list, parent', kinds.parent || 0, 'g10'], ['Out: tokened namesake', kinds.family || 0, 'g11'],
+  ['Ranked: watchlist', watched, 'signal'], ['Ranked: early', rows.length - watched, 'early'], ['Trades: priced comp', L.comps, 'amber'],
+  ['Trades: other regime', L.trades - L.comps, 'amber-dim'], ['Token, no price', L.recorded, 'violet'], ['Out: bridge', kinds.bridge || 0, 'down'],
+  ['Out: liquid staking', kinds.staking || 0, 'down-dim'], ['Out: exchange', kinds.exchange || 0, 'slate'], ['Out: versioned or wrapped', kinds.version || 0, 'faint'],
+  ['Out: off-list, parent', kinds.parent || 0, 'early-dim'], ['Out: tokened namesake', kinds.family || 0, 'signal-dim'],
 ];
 const accounted = GROUPS.reduce((a, g) => a + g[1], 0);
 const here = rows.reduce((a, r) => a + r.implied_value_usd, 0);
@@ -103,37 +104,13 @@ function kpis() {
   return k('Value miss, walk-forward', times(vs.wf), `leave-one-out ${times(vs.loo)}; one flat multiple ${times(T.flat.wf)} / ${times(T.flat.loo)}`) +
     k('Range honesty', `${pc(H[0].wf)} / ${pc(H[1].wf)}`, 'later-listed caps in P25-P75 / P10-P90; stated 50% / 80%') +
     k('Token odds, Brier', `${f3(os.brier)} / ${f3(os.wf)}`, `k-fold / walk-forward; base rate ${f3(T.base.brier)} / ${f3(T.base.wf)}; AUC ${os.auc.toFixed(2)}`) +
-    k('Terms that survived', `${kept(T.value)}/${T.value.steps.length} &middot; ${kept(T.odds)}/${T.odds.steps.length}`, 'value / odds: each lowers both held-out errors; placebo fails') +
     k('Worth farming', `${farm} of ${rows.length}`, `clear T-bill carry + ${M.usd(MD.farm_hour)}/hour at ${M.usd(Number(state.plan))}, ${state.wk} weeks`);
-}
-
-function evidence() {
-  const vRows = [tr([td('Flat median mcap/TVL multiple'), num(times(T.flat.loo)), num(times(T.flat.wf)), td('baseline', 'r')], 'base'),
-    ...T.value.steps.map((s) => tr([td(`+ ${esc(M.TERMS[s.term].label)}`), num(times(s.score.loo)), num(times(s.score.wf)), status(s)], s.kept ? '' : 'out'))];
-  const ob = (s) => `${f3(s.brier)} <i>(${s.auc.toFixed(2)})</i>`;
-  const ow = (s) => `${f3(s.wf)} <i>(${s.wf_auc.toFixed(2)})</i>`;
-  const oRows = [tr([td(`Base rate of peers (${pc(T.base.rate)} / ${pc(T.base.wf_rate)})`), num(f3(T.base.brier)), num(f3(T.base.wf)), td('baseline', 'r')], 'base'),
-    ...T.odds.steps.map((s) => tr([td(`+ ${esc(M.TERMS[s.term].label)}`), num(ob(s.score)), num(ow(s.score)), status(s)], s.kept ? '' : 'out'))];
-  const hRows = T.honesty.map((h) => tr([td(h.band), num(h.stated === null ? '-' : pc(h.stated)), num(pc(h.loo)), num(pc(h.wf))]));
-  const c = (list, t) => list.find((x) => x.term === t);
-  const size = c(radar.fits.value_coefs, 'size');
-  const oa = c(radar.fits.odds_coefs, 'age');
-  const og = c(radar.fits.odds_coefs, 'growth');
-  const pm = (x) => `${x.b.toFixed(2)} &plusmn; ${x.se.toFixed(2)}`;
-  const reading = [size && `Value: doubling TVL multiplies a launch's value by ${times(2 ** size.b)}, not x2 (slope ${pm(size)}), so one flat multiple overprices the largest protocols.`,
-    oa && `Odds: each year listed with no token multiplies the odds of recording one by ${times(Math.exp(oa.b))} (${pm(oa)}).`,
-    og && `A +10% week moves the odds by ${times(Math.exp(og.b / 10))} (${pm(og)}): fast growers are mostly new and tokenless.`].filter(Boolean);
-  return `<div class="ev-head"><h2>Out-of-sample evidence</h2><p>A term stays only if it cuts both held-out errors by ${(MD.margin * 100).toFixed(1)}%: leave-one-out (${MD.folds}-fold for odds) and walk-forward, earlier listings predicting the later half. ` +
-    `<button type="button" class="reset" data-ev="0">Hide evidence</button></p></div><div class="evidence">` +
-    `<div class="panel">${table(`Value if launched: median miss, ${L.comps} priced comps`, ['Term, in order', 'LOO', 'Walk-fwd', ''], vRows)}<p class="legend">Comps pass the watchlist rule's tests; bridge, staked and exchange tokens are another regime. Walk-forward prices the ${T.wf_value} latest-listed from those before.</p></div>` +
-    `<div class="panel">${table(`Token odds: Brier (AUC), ${radar.peers} peers`, ['Term, in order', 'K-fold', 'Walk-fwd', ''], oRows)}<p class="legend">Peers pass the rule's tests, token or not. Lower Brier is better.</p></div>` +
-    `<div class="panel">${table('Is the printed range honest?', ['Band', 'Stated', 'LOO', 'Walk-fwd'], hRows)}<p class="legend">Bands: leave-one-out error quantiles, checked walk-forward on unseen tokens. ${MD.boot} bootstrap refits give rank ranges and &plusmn; s.e.</p><ul class="says">${reading.map((x) => `<li>${x}</li>`).join('')}</ul></div></div>`;
 }
 
 function ledger() {
   return `<div class="acct panel"><div class="acct-head"><h2>Protocol accounting: all ${radar.total}</h2><span>${rows.length} ranked, ${L.trades + L.recorded} already record a token, ${radar.setAside.length} set aside with a reason</span></div>` +
-    `<div class="ledger">${GROUPS.map(([l, n, c]) => `<i class="${c}" style="flex:${n}" title="${l}: ${n}"></i>`).join('')}</div>` +
-    `<ul class="legend-list">${GROUPS.map(([l, n, c]) => `<li><i class="${c}"></i>${l}<b class="num">${n}</b></li>`).join('')}</ul>` +
+    `<div class="ledger">${GROUPS.map(([l, n, c]) => `<i style="flex:${n};background:var(--${c})" title="${l}: ${n}"></i>`).join('')}</div>` +
+    `<ul class="legend-list">${GROUPS.map(([l, n, c]) => `<li><i style="background:var(--${c})"></i>${l}<b class="num">${n}</b></li>`).join('')}</ul>` +
     `<ul class="checks">${CHECKS.map(([ok, text]) => `<li class="${ok ? 'ok' : 'bad'}">${ok ? '&check;' : '&cross;'} ${esc(text)}</li>`).join('')}</ul></div>`;
 }
 
@@ -144,10 +121,9 @@ function renderShell() {
     `<p class="formula"><b>Implied value = value if launched &times; token odds.</b> Value if launched: market cap fitted on ${L.comps} priced comps from ${terms(radar.fits.value_terms)}. ` +
     `Token odds: a logistic fit over ${radar.peers} peers from ${terms(radar.fits.odds_terms)}. Every coefficient is fitted here and tested held-out; none is hand-set.</p>`;
   el('kpis').innerHTML = kpis();
-  el('evidence').innerHTML = state.ev === '0' ? '' : ledger() + evidence();
-  const tabs = [['board', 'Board', rows.length], ['sandbox', 'Model sandbox', ''], ['aside', 'Set aside', radar.setAside.length]];
-  el('tabs').innerHTML = tabs.map(([id, label, n]) => `<button role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${label}<span>${n}</span></button>`).join('') +
-    (state.ev === '0' ? '<button type="button" class="reset" data-ev="1">Show evidence</button>' : '');
+  el('ledger').innerHTML = state.tab === 'model' ? '' : ledger();
+  const tabs = [['board', 'Board', rows.length], ['model', 'Model tests and sandbox', `${kept(T.value) + kept(T.odds)} terms`], ['aside', 'Set aside', radar.setAside.length]];
+  el('tabs').innerHTML = tabs.map(([id, label, n]) => `<button role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${label}<span>${n}</span></button>`).join('');
 }
 
 function renderFilters() {
@@ -168,7 +144,7 @@ function renderFilters() {
     range('share', 'Drop share', 2.5, 15, 0.5, '%') + range('wk', 'Horizon', 4, 26, 1, ' wk') + '<i class="break"></i>' +
     `<label>Search<input id="q" type="search" placeholder="Name, category, chain" value="${esc(state.q)}"></label>` +
     sel('cat', 'Category', 'All categories', pairs([...new Set(rows.map((r) => r.category))].sort())) +
-    '<div class="acts"><button type="button" data-reset>Reset</button><button type="button" data-csv>CSV</button></div><span class="count" id="count"></span>';
+    '<button type="button" class="reset" data-reset>Reset filters</button><span class="count" id="count"></span>';
   el('q').oninput = (e) => { state.q = e.target.value; writeHash(); renderView(); };
   for (const id of ['cat', 'plan']) el(id).onchange = (e) => update({ [id]: e.target.value });
   for (const id of ['share', 'wk']) {
@@ -205,36 +181,46 @@ function boardTable(list) {
 
 function asideView() {
   const list = radar.setAside.map((p) => `<tr><td class="pname">${esc(p.name)}</td><td>${esc(p.category)}</td><td class="r num">${M.usd(p.tvl_usd)}</td><td class="psub wide">${esc(p.reason)}</td></tr>`).join('');
-  return '<p class="note">No token on record, but each fails a test of the watchlist\'s own rule or shares a tokened protocol\'s name.</p>' +
+  return '<p class="note">No token on record, but each fails a test of the watchlist\'s rule or shares a tokened name.</p>' +
     `<div class="table-wrap"><table aria-label="Set aside"><thead><tr><th>Protocol</th><th>Category</th><th class="r">TVL</th><th>Why it is set aside</th></tr></thead><tbody>${list}</tbody></table></div>`;
 }
 
-/** Sandbox: the reader's own terms, refitted and scored held-out. */
+/** Model tab: every candidate term's held-out tests, each with a switch. The reader's terms refit both models on this
+ * snapshot, face the same tests and re-rank the board. */
 const picked = (k) => state[k].split(',').filter((t) => M.TERMS[t]);
 const sandboxes = {};
-function sandboxView() {
+function modelView() {
   const key = `${state.sv}|${state.so}`;
   const mine = sandboxes[key] || (sandboxes[key] = M.buildRadar(window.RADAR_SNAPSHOT, { value: picked('sv'), odds: picked('so') }));
-  const box = (k, all, title) => `<fieldset class="terms"><legend>${title}</legend>${all.map((t) => `<label><input type="checkbox" id="${k}-${t}" data-sb="${k}" value="${t}"${picked(k).includes(t) ? ' checked' : ''}> ${esc(M.TERMS[t].label)}</label>`).join('')}</fieldset>`;
+  const term = (k, s) => td(`<label><input type="checkbox" id="${k}-${s.term}" data-sb="${k}" value="${s.term}"${picked(k).includes(s.term) ? ' checked' : ''}> ${esc(M.TERMS[s.term].label)}</label>`);
+  const steps = (k, sel, a, b) => sel.steps.map((s) => tr([term(k, s), num(a(s.score)), num(b(s.score)), status(s)], s.kept ? '' : 'out'));
+  const vRows = [tr([td('Flat median mcap/TVL multiple'), num(times(T.flat.loo)), num(times(T.flat.wf)), td('baseline', 'r')], 'base'), ...steps('sv', T.value, (x) => times(x.loo), (x) => times(x.wf))];
+  const oRows = [tr([td(`Base rate (${pc(T.base.rate)} / ${pc(T.base.wf_rate)})`), num(f3(T.base.brier)), num(f3(T.base.wf)), td('baseline', 'r')], 'base'),
+    ...steps('so', T.odds, (x) => `${f3(x.brier)} <i>(${x.auc.toFixed(2)})</i>`, (x) => `${f3(x.wf)} <i>(${x.wf_auc.toFixed(2)})</i>`)];
+  const hRows = T.honesty.map((h) => tr([td(h.band), num(h.stated === null ? '-' : pc(h.stated)), num(pc(h.loo)), num(pc(h.wf))]));
+  const size = radar.fits.value_coefs.find((x) => x.term === 'size');
   const line = (label, fit, own, show, better) => tr([td(label), num(show(fit)), td(show(own), `r num ${fit === own ? '' : better(own, fit) ? 'ok' : 'bad'}`)]);
-  const low = (a, b) => a < b;
-  const [a, b, c, d] = [T.value.score, mine.tests.value.score, T.odds.score, mine.tests.odds.score];
+  const low = (x, y) => x < y;
+  const [a, b, o, d] = [T.value.score, mine.tests.value.score, T.odds.score, mine.tests.odds.score];
   const moved = mine.rows.filter((r) => bySlug.get(r.slug).rank !== r.rank).length;
   const top = mine.rows.slice(0, 10).map((r) => {
     const was = bySlug.get(r.slug).rank;
     return tr([td(`${r.rank}. ${esc(r.name)}`), num(M.usd(r.implied_value_usd)), td(was === r.rank ? 'same' : `${was > r.rank ? 'up' : 'down'} from ${was}`, `r num ${was > r.rank ? 'up' : was < r.rank ? 'down' : ''}`)]);
   });
-  return `<p class="note">Switch terms on or off: both models refit on this snapshot and face the same held-out tests. Green beats the fitted model, red loses; it keeps a term only if it wins both by ${(MD.margin * 100).toFixed(1)}%. Try the placebo. <button type="button" class="reset" data-fitted>Back to the fitted model</button></p>` +
-    `<div class="evidence"><div class="panel">${box('sv', MD.value_terms, 'Value if launched')}${box('so', MD.odds_terms, 'Token odds')}</div>` +
-    `<div class="panel">${table('Held-out tests', ['Test', 'Fitted', 'Yours'], [line('Value miss, LOO', a.loo, b.loo, times, low), line('Value miss, walk-fwd', a.wf, b.wf, times, low),
-      line('Odds Brier, k-fold', c.brier, d.brier, f3, low), line('Odds Brier, walk-fwd', c.wf, d.wf, f3, low), line('Odds AUC, walk-fwd', c.wf_auc, d.wf_auc, f3, (x, y) => x > y),
-      line('P25-P75 hits, walk-fwd', T.honesty[0].wf, mine.tests.honesty[0].wf, pc, (x, y) => Math.abs(x - 0.5) < Math.abs(y - 0.5))])}</div>` +
+  return `<div class="ev-head"><h2>Out-of-sample evidence</h2><p>A term stays only if it cuts both held-out errors by ${(MD.margin * 100).toFixed(1)}%: leave-one-out (${MD.folds}-fold for odds) and walk-forward, earlier listings predicting the later half. ` +
+    `Switch any term, the placebo included, to refit your own model. <button type="button" class="reset" data-fitted>Back to the fitted model</button></p></div><div class="evidence">` +
+    `<div class="panel">${table(`Value if launched: median miss, ${L.comps} priced comps`, ['Term', 'LOO', 'Walk-fwd', ''], vRows)}<p class="legend">Comps pass the rule's tests and own their token. Walk-forward prices the ${T.wf_value} latest-listed from those before.${size ? ` Doubling TVL multiplies value by ${times(2 ** size.b)}, not x2 (slope ${size.b.toFixed(2)} &plusmn; ${size.se.toFixed(2)}).` : ''}</p></div>` +
+    `<div class="panel">${table(`Token odds: Brier (AUC), ${radar.peers} peers`, ['Term', 'K-fold', 'Walk-fwd', ''], oRows)}<p class="legend">Peers, token or not, pass the rule's tests and have no tokened sibling. Lower Brier is better.</p></div>` +
+    `<div class="panel">${table('Is the printed range honest?', ['Band', 'Stated', 'LOO', 'Walk-fwd'], hRows)}<p class="legend">Bands are leave-one-out error quantiles. ${MD.boot} bootstrap refits give rank ranges and &plusmn; s.e.</p></div></div><div class="evidence pair">` +
+    `<div class="panel">${table('Your terms against the fitted ones', ['Held-out test', 'Fitted', 'Yours'], [line('Value miss, LOO', a.loo, b.loo, times, low), line('Value miss, walk-fwd', a.wf, b.wf, times, low),
+      line('Odds Brier, k-fold', o.brier, d.brier, f3, low), line('Odds Brier, walk-fwd', o.wf, d.wf, f3, low),
+      line('P25-P75 hits, walk-fwd', T.honesty[0].wf, mine.tests.honesty[0].wf, pc, (x, y) => Math.abs(x - 0.5) < Math.abs(y - 0.5))])}<p class="legend">Green beats the fitted model, red loses.</p></div>` +
     `<div class="panel">${table(`Your top 10: ${moved} of ${rows.length} ranks move`, ['Protocol', 'Implied', 'Fitted rank'], top)}</div></div>`;
 }
 
 function renderView() {
   const view = el('view');
-  if (state.tab === 'sandbox') view.innerHTML = sandboxView();
+  if (state.tab === 'model') view.innerHTML = modelView();
   else if (state.tab === 'aside') view.innerHTML = asideView();
   else {
     const list = visibleRows();
@@ -252,7 +238,7 @@ function renderDrawer() {
   const P = r.plan;
   const describe = {
     size: `${M.usd(r.tvl_usd)} against the curve's ${M.usd(Math.exp(MD.tvl_center))} reference`, category: r.category, growth: `7-day TVL ${pct(r.change_7d)}`,
-    age: v.age_days === null ? 'no listing date on record' : `${age(v.age_days)} listed, all with no token`,
+    age: v.age_days === null ? 'no listing date on record' : `${age(v.age_days)} listed, all with no token`, chain: `main chain ${r.chains[0]}`,
   };
   const line = (a, why, n, cls) => tr([td(a), td(why, 'why'), td(n, 'num')], cls);
   const parts = (ps) => ps.terms.map((t) => line(`&times; ${esc(t.label)}`, esc(describe[t.term]), times(t.factor))).join('');
@@ -286,16 +272,6 @@ function closeDrawer() {
   if (opener && document.contains(opener)) opener.focus();
 }
 
-/** Download the visible rows as CSV. */
-function exportCsv() {
-  const cols = ['rank', 'slug', 'name', 'scope', 'category', 'tvl_usd', 'implied_value_usd'];
-  const lines = visibleRows().map((r) => cols.map((c) => JSON.stringify(r[c])).concat(r.value.odds.toFixed(4), Math.round(r.value.launch), r.plan.verdict, r.plan.net.toFixed(2)).join(','));
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([[[...cols, 'token_odds', 'launch_usd', 'verdict', 'net_usd'].join(',')].concat(lines).join('\n')], { type: 'text/csv' }));
-  a.download = 'launch-radar.csv';
-  a.click();
-}
-
 /** Re-render from state, keeping focus on the control that had it. */
 function render() {
   const focused = document.activeElement && document.activeElement.id;
@@ -313,8 +289,6 @@ document.addEventListener('click', (e) => {
   if (ds.sort) return update({ sort: ds.sort, dir: state.sort === ds.sort ? (state.dir === 'asc' ? 'desc' : 'asc') : ds.sort === 'rank' || ds.sort === 'name' ? 'asc' : 'desc' });
   if (ds.tab) return update({ tab: ds.tab });
   if ('fitted' in ds) return update({ sv: DEFAULTS.sv, so: DEFAULTS.so });
-  if (ds.ev) return update({ ev: ds.ev });
-  if ('csv' in ds) return exportCsv();
   if ('reset' in ds) return update(CLEAR);
   if ('verdict' in ds) return update({ verdict: ds.verdict });
   if ('scope' in ds) return update({ scope: ds.scope });
@@ -331,11 +305,45 @@ el('view').addEventListener('keydown', (e) => {
 });
 el('scrim').addEventListener('click', closeDrawer);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.p) closeDrawer();
-  if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); el('jump').focus(); }
+  if (e.key === 'Escape' && state.p && !el('pal').open) closeDrawer();
+  if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); openPalette(); }
 });
-el('names').innerHTML = rows.map((r) => `<option value="${esc(r.name)}"></option>`).join('');
-el('jump').onchange = (e) => { const r = rows.find((x) => x.name === e.target.value); if (r) { e.target.value = ''; openDrawer(r.slug); } };
+
+/** Command palette: views, filters and every ranked protocol, filtered as you type; arrows and Enter pick. */
+const COMMANDS = [
+  ['Board', { tab: 'board' }], ['Model tests and sandbox', { tab: 'model' }], ['Set aside', { tab: 'aside' }],
+  ['Farm verdicts', { tab: 'board', verdict: 'farm' }], ['Watchlist only', { tab: 'board', scope: 'watchlist' }], ['Early finds only', { tab: 'board', scope: 'early' }],
+  ['Reset filters', CLEAR],
+].map(([label, run]) => ({ label, run, note: 'command' }));
+let hits = [];
+let pick = 0;
+function palette() {
+  const q = el('pal-q').value.trim().toLowerCase();
+  hits = COMMANDS.concat(rows.map((r) => ({ label: r.name, run: () => openDrawer(r.slug), note: `#${r.rank}, ${M.usd(r.implied_value_usd)}` })))
+    .filter((h) => h.label.toLowerCase().includes(q)).slice(0, 8);
+  pick = Math.min(pick, Math.max(0, hits.length - 1));
+  el('pal-list').innerHTML = hits.map((h, i) => `<li role="option" id="pal-${i}" data-i="${i}" aria-selected="${i === pick}">${esc(h.label)}<span>${esc(h.note)}</span></li>`).join('') || '<li class="empty">No match.</li>';
+  el('pal-q').setAttribute('aria-activedescendant', hits.length ? `pal-${pick}` : '');
+}
+function openPalette() {
+  el('pal-q').value = '';
+  pick = 0;
+  palette();
+  if (!el('pal').open) el('pal').showModal();
+}
+function runHit(i) {
+  const h = hits[i];
+  if (!h) return;
+  el('pal').close();
+  if (typeof h.run === 'function') h.run(); else update(h.run);
+}
+el('pal-open').onclick = openPalette;
+el('pal-q').oninput = () => { pick = 0; palette(); };
+el('pal-q').onkeydown = (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick = (pick + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % Math.max(1, hits.length); palette(); }
+  if (e.key === 'Enter') { e.preventDefault(); runHit(pick); }
+};
+el('pal-list').onclick = (e) => { const li = e.target.closest('[data-i]'); if (li) runHit(+li.dataset.i); };
 window.addEventListener('hashchange', () => { state = readHash(); replan(); render(); });
 
 replan();

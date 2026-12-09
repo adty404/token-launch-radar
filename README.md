@@ -6,18 +6,18 @@
 
 A token launch radar for make.fun's `token-radar-01` bounty. It reads a sealed DefiLlama snapshot, finds the protocols that record no token, ranks them by what a launch would be worth, and gives each one a farm plan with the cost and time of every step. Everything is computed from the snapshot's own figures; no protocol is named in the code.
 
-## The model (radar-fit-4)
+## The model (radar-fit-5)
 
 `implied value = value if launched x token odds`
 
-- **Peers**: the board is ranked against the 442 protocols that pass the watchlist rule's tests, token or not. Bridges, liquid staking and exchange products are priced in another regime, so they never rank and never fit the curve.
-- **Value if launched**: a Huber-weighted ridge regression of ln(market cap) on ln(TVL), fitted on the 92 peers whose token trades. The slope is 0.38 ± 0.09: doubling TVL multiplies market cap by about 1.30, which is why one flat multiple overvalues the largest protocols.
-- **Token odds**: a logistic ridge regression of "records a token" over the 442 peers, on TVL size, category, years listed (capped at 3, flagged where no date is on record) and 7-day growth.
+- **Peers**: the board is ranked against the 348 protocols that pass the watchlist rule's tests and have no tokened sibling, token or not. Bridges, liquid staking and exchange products are priced in another regime, so they never rank and never fit the curve. A protocol that shares its name's first word with another whose token is on record is left out too: a token a family shares prices the family, not one member's TVL, and the board already sets such namesakes aside, so the fits see the same population they score.
+- **Value if launched**: a Huber-weighted ridge regression of ln(market cap) on ln(TVL) and category, fitted on the 86 peers whose token trades. The TVL slope is 0.36 ± 0.09: doubling TVL multiplies market cap by about 1.28, which is why one flat multiple overvalues the largest protocols.
+- **Token odds**: a logistic ridge regression of "records a token" over the 348 peers, on category, years listed (capped at 3, flagged where no date is on record), 7-day growth and main chain (the first-listed chain, a column for each chain that is the main chain of 20 or more peers).
 - **Every term is tested out of sample before it is kept.** Forward selection adds a candidate only if it lowers the held-out error of two tests by at least 0.5%: leave-one-out (5-fold for odds), and walk-forward, where the protocols listed earlier predict those listed later. A placebo term (another row's growth) is offered to both fits and rejected by both.
-  - Value: the median miss on a held-out market cap is x3.49 leave-one-out and x2.34 walk-forward, against x4.68 and x5.12 for one flat multiple. Category, growth, years listed and chain count all fail and are dropped.
-  - Odds: the Brier score is 0.189 k-fold and 0.221 walk-forward (AUC 0.78 and 0.65), against 0.248 and 0.329 for the base rate. Chain count fails.
-- **Range honesty**: each row's P25-P75 and P10-P90 bands are quantiles of the leave-one-out errors. On the 46 latest-listed tokens they never saw, 54% fall inside P25-P75 and 78% inside P10-P90, against the stated 50% and 80%.
-- **Sandbox**: the page's Model sandbox tab lets a reader switch any candidate term on or off in either fit. Both models refit on the snapshot in the page and face the same held-out tests, side by side with the fitted model, and the reader's top 10 shows how the ranking moves. Adding the placebo to the value fit, for one, improves leave-one-out a little and loses walk-forward, which is why a term must win both.
+  - Value: the median miss on a held-out market cap is x3.38 leave-one-out and x2.10 walk-forward, against x4.42 and x4.33 for one flat multiple. Growth, years listed and main chain fail and are dropped.
+  - Odds: the Brier score is 0.173 k-fold and 0.168 walk-forward (AUC 0.82 and 0.69), against 0.248 and 0.295 for the base rate. TVL size fails on these peers and is dropped.
+- **Range honesty**: each row's P25-P75 and P10-P90 bands are quantiles of the leave-one-out errors. On the 43 latest-listed tokens they never saw, 56% fall inside P25-P75 and 79% inside P10-P90, against the stated 50% and 80%.
+- **Sandbox**: the page's Model tab shows each candidate term's two held-out tests with a switch beside it, so a reader can turn any term on or off in either fit. Both models refit on the snapshot in the page and face the same held-out tests, side by side with the fitted model, and the reader's top 10 shows how the ranking moves. Adding the placebo to the value fit, for one, improves leave-one-out a little and loses walk-forward, which is why a term must win both.
 - **Ranges**: 100 seeded bootstrap refits give each row a rank range and each coefficient its standard error.
 - **Ledger**: all 758 protocols are accounted for: 173 ranked (40 watchlist, 133 early), 128 with a traded token, 288 with a token on record but no price, 169 set aside with the reason. The page checks the ledger, the ranks and board.json's totals against its own refit and shows each check.
 
@@ -29,7 +29,7 @@ Each farm plan picks the cheapest of the protocol's largest chains and costs eve
 
 - `main.ts`: the program. Runs the model, checks the board against the gate, writes `/output`.
 - `dashboard/model.js`: the model, shared by `main.ts` and the page, so the page refits board.json from the raw snapshot and shows that they match.
-- `dashboard/`: the static page (no network, no framework): the held-out tests, ledger and integrity checks first; then a sortable, filterable board with farm controls and CSV export, a model sandbox, a jump-to-protocol box (Ctrl+K), a detail view per protocol showing how its value and odds are built, and the set-aside list. View state lives in the URL hash, so every view can be linked.
+- `dashboard/`: the static page (no network, no framework): the headline held-out tests, ledger and integrity checks first; then a sortable, filterable board with farm controls, the Model tab (every term's held-out tests, with the sandbox), the set-aside list, a detail view per protocol showing how its value and odds are built, and a command palette (Ctrl+K) for views, filters and protocols. View state lives in the URL hash, so every view can be linked.
 - `vendor/makefun-board.ts`: make.fun's dossier library, from the kit.
 - `tools/shoot.mjs`: re-takes the three screenshots with headless Chrome.
 

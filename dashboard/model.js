@@ -1,13 +1,13 @@
-/* Launch Radar model: main.ts runs it for board.json, the page on the raw snapshot. Names no protocol.
- * Implied value = value if launched (Huber ridge, ln mcap on priced comps) x token odds (logistic ridge on
- * peers). A term stays only if it lowers both held-out errors, leave-one-out and walk-forward, by the margin. */
+/* Launch Radar model, run by main.ts for board.json and by the page. Names no protocol. Implied value = value if
+ * launched (Huber ridge, ln mcap on comps) x token odds (logistic ridge on peers); a term stays only if it lowers
+ * both held-out errors, leave-one-out and walk-forward, by the margin. */
 (function (api) {
 'use strict';
 
 const MODEL = {
-  version: 'radar-fit-4', huber: 1, ridge_value: 4, ridge_odds: 1, folds: 5, wf_from: 0.5, margin: 0.005, boot: 100, seed: 2026, tvl_center: 18.5, age_cap_years: 3,
-  value_terms: ['size', 'category', 'growth', 'age', 'chains', 'placebo'],
-  odds_terms: ['size', 'category', 'age', 'growth', 'chains', 'placebo'],
+  version: 'radar-fit-5', huber: 1, ridge_value: 4, ridge_odds: 1, folds: 5, wf_from: 0.5, margin: 0.005, boot: 100, seed: 2026, tvl_center: 18.5, age_cap_years: 3, chain_min: 20,
+  value_terms: ['size', 'category', 'growth', 'age', 'chain', 'placebo'],
+  odds_terms: ['size', 'category', 'age', 'growth', 'chain', 'placebo'],
   drop_share: 0.075, weeks: 13, plan_usd: 10000, carry: 0.04, farm_hour: 25, farm_odds: 0.3, skip_odds: 0.15,
 };
 
@@ -77,7 +77,7 @@ const TERMS = {
   category: { label: 'Category', cols: (p, c) => c.cats.map((k) => +(p.category === k)) },
   growth: { label: '7-day growth', cols: (p) => [growthOf(p)] },
   age: { label: 'Years listed', cols: (p, c) => { const a = ageDays(p, c.asOf); return a === null ? [c.meanAge, 1] : [Math.min(a / 365, MODEL.age_cap_years), 0]; } },
-  chains: { label: 'Chain count', cols: (p) => [Math.log(Math.max(1, p.chains.length))] },
+  chain: { label: 'Main chain', cols: (p, c) => c.mains.map((k) => +(p.chains[0] === k)) },
   placebo: { label: "Placebo: another row's growth", cols: (p, c) => [growthOf(c.placebo.get(p.slug))] },
 };
 function design(p, terms, ctx) {
@@ -253,20 +253,19 @@ function archetype(category) {
 
 /** Per archetype: entry txs, weekly actions, minutes to enter and per week, the entry step. */
 const ARCHETYPES = {
-  vault: { label: 'Vault deposit', asset: 'USDC', txs: 2, weekly: 1, mins: [5, 5], action: (n, ch) => `Deposit into ${n}'s largest USDC vault on ${ch} and hold the shares here: they are what a retroactive allocation reads.` },
+  vault: { label: 'Vault deposit', asset: 'USDC', txs: 2, weekly: 1, mins: [5, 5], action: (n, ch) => `Deposit into ${n}'s largest USDC vault on ${ch} and hold the shares: a retroactive allocation reads them.` },
   lending: { label: 'Supply + borrow', asset: 'USDC', txs: 4, weekly: 1, mins: [10, 5], action: (n, ch) => `Supply the USDC to ${n} on ${ch}, borrow a second asset at 30% or less of it and supply that back: both sides of the book, safe through a 50% move.` },
   cdp: { label: 'Mint + pool', asset: 'ETH or BTC collateral', txs: 3, weekly: 1, mins: [15, 5], action: (n, ch) => `Open a position on ${n} on ${ch}, mint its stablecoin at 40% or less of the maximum LTV, then stake it in ${n}'s savings or LP contract.` },
   dex: { label: 'LP + swaps', asset: "USDC and the chain's main asset, half each", txs: 3, weekly: 2, mins: [15, 5], action: (n, ch) => `Add liquidity to ${n}'s deepest USDC pool on ${ch} in a +/-20% range and route one $100 swap a week through it: DEX programs count depth and volume.` },
   perps: { label: 'Perps margin', asset: 'USDC margin', txs: 2, weekly: 2, mins: [20, 20], action: (n, ch) => `Deposit the USDC as margin on ${n} on ${ch}; trade BTC or ETH perps at 1-2x with maker orders, twice the margin a week, closed the same day.` },
-  prediction: { label: 'Market volume', asset: 'USDC', txs: 6, weekly: 3, mins: [20, 20], action: (n, ch) => `Spread $20-50 positions over five or more liquid markets on ${n} on ${ch} each week: these programs weigh market count and volume, not size.` },
+  prediction: { label: 'Market volume', asset: 'USDC', txs: 6, weekly: 3, mins: [20, 20], action: (n, ch) => `Spread $20-50 positions over five or more liquid markets on ${n} on ${ch} each week: count and volume beat size.` },
   dollar: { label: 'Mint + stake', asset: 'USDC', txs: 3, weekly: 1, mins: [15, 5], action: (n, ch) => `Mint ${n}'s dollar token with the USDC on ${ch} (KYC if asked, or buy it in its main pool), then stake it in ${n}'s staking contract.` },
   btc: { label: 'BTC deposit', asset: 'BTC', txs: 2, weekly: 1, mins: [60, 5], action: (n, ch) => `Deposit BTC through ${n}'s own flow on ${ch} and, once confirmed, stake the receipt token in its product.` },
-  chain: { label: 'Bridge + use', asset: 'USDC and gas', txs: 5, weekly: 3, mins: [30, 10], action: (n) => `Bridge to ${n} by its canonical bridge, then use three of its largest apps (a swap, a loan deposit, an LP): chain programs weigh distinct apps and active weeks.` },
-  product: { label: 'Product use', asset: 'USDC', txs: 2, weekly: 1, mins: [10, 5], action: (n, ch) => `Use ${n}'s core product on ${ch} in its own app: one deposit or paid action that leaves an on-chain record here.` },
+  chain: { label: 'Bridge + use', asset: 'USDC and gas', txs: 5, weekly: 3, mins: [30, 10], action: (n) => `Bridge to ${n} by its canonical bridge and use three of its largest apps (a swap, a loan, an LP): distinct apps and active weeks count.` },
+  product: { label: 'Product use', asset: 'USDC', txs: 2, weekly: 1, mins: [10, 5], action: (n, ch) => `Use ${n}'s core product on ${ch} in its own app: one deposit or paid action that leaves an on-chain record.` },
 };
 
-/** Farm plan: drop = implied x share, pro rata to the plan's slice of TVL; net = drop - fees. Farm when net
- * beats T-bill carry plus a wage for the hours. */
+/** Farm plan: drop = implied x share x the plan's slice of TVL; net = drop - fees. Farm if net beats carry + a wage. */
 function farmPlan(p, v, o) {
   const capital = (o && o.plan) || MODEL.plan_usd;
   const share = (o && o.share) || MODEL.drop_share;
@@ -307,16 +306,24 @@ function farmPlan(p, v, o) {
 const stepText = (s) => `${s.text} Cost: ${s.cost}. Time: ${s.time}.`;
 const spread = (draws) => (draws[0] || []).map((_, j) => { const xs = draws.map((b) => b[j]); const m = sum(xs) / xs.length; return Math.sqrt(sum(xs.map((x) => (x - m) ** 2)) / (xs.length - 1)); });
 
-/** The radar: term tests, fits, bands, bootstrap ranks, board and ledger. `fixed` {value, odds} skips selection
- * and bootstrap, for the page's sandbox. */
+/** The radar: term tests, fits, bands, bootstrap ranks, board, ledger. `fixed` {value, odds}: the sandbox's terms. */
 function buildRadar(snapshot, fixed) {
   const all = snapshot.protocols;
   const ages = all.map((p) => ageDays(p, snapshot.as_of)).filter((a) => a !== null).map((a) => Math.min(a / 365, MODEL.age_cap_years));
   const draw = rng(MODEL.seed);
   const others = all.map((p) => [draw(), p]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-  const ctx = { asOf: snapshot.as_of, meanAge: sum(ages) / ages.length, cats: [...new Set(all.map((p) => p.category))].sort(), placebo: new Map(all.map((p, i) => [p.slug, others[i]])) };
-  // Peers pass the rule's tests: bridge, staked and exchange tokens are priced in another regime.
-  const peers = all.filter((p) => ruleReason(p) === null);
+  const tokened = {};
+  for (const p of all) { const s = stemOf(p.name); if (s !== null && tokenState(p) !== 'none') (tokened[s] ||= []).push(p); }
+  const sibling = (p) => (tokened[stemOf(p.name)] || []).find((q) => q !== p) || null;
+  // Peers pass the rule's tests (bridge, staked and exchange tokens are another regime) and have no tokened sibling
+  // (a token a family shares prices the family, not one member's TVL).
+  const peers = all.filter((p) => ruleReason(p) === null && sibling(p) === null);
+  const mains = {};
+  for (const p of peers) mains[p.chains[0]] = (mains[p.chains[0]] || 0) + 1;
+  const ctx = {
+    asOf: snapshot.as_of, meanAge: sum(ages) / ages.length, cats: [...new Set(all.map((p) => p.category))].sort(),
+    mains: Object.keys(mains).filter((k) => mains[k] >= MODEL.chain_min).sort(), placebo: new Map(all.map((p, i) => [p.slug, others[i]])),
+  };
   const traded = peers.filter((p) => tokenState(p) === 'trades');
   const watch = new Set(snapshot.watchlist);
 
@@ -335,20 +342,15 @@ function buildRadar(snapshot, fixed) {
   const honesty = [['P25-P75', 0.5, q[1], q[2]], ['P10-P90', 0.8, q[0], q[3]], ['Within x3', null, -Math.log(3), Math.log(3)]]
     .map(([band, stated, lo, hi]) => ({ band, stated, loo: inside(err.loo, lo, hi), wf: inside(err.wf, lo, hi) }));
 
-  const familyToken = {};
-  for (const p of all) {
-    const stem = stemOf(p.name);
-    if (stem !== null && tokenState(p) !== 'none' && !familyToken[stem]) familyToken[stem] = p;
-  }
   const candidates = [];
   const setAside = [];
   for (const p of all) {
     if (tokenState(p) !== 'none') continue;
-    const family = familyToken[stemOf(p.name)] || null;
+    const family = sibling(p);
     let why = null;
     if (!watch.has(p.slug)) {
       why = ruleReason(p);
-      if (why === null && p.tvl_usd >= snapshot.floor_usd) why = ['parent', 'Above the floor, passes every test, yet off the watchlist: filed under a parent protocol'];
+      if (why === null && p.tvl_usd >= snapshot.floor_usd) why = ['parent', 'Above the floor and passes every test, yet off the watchlist: filed under a parent'];
       if (why === null && family !== null) why = ['family', `Shares its name with ${family.name}, whose token ${family.symbol ? `(${family.symbol}) ` : ''}is on record`];
     }
     if (why !== null) setAside.push({ slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd, kind: why[0], reason: why[1] });
@@ -359,12 +361,10 @@ function buildRadar(snapshot, fixed) {
   const order = (vals) => vals.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).reduce((r, [, i], k) => { r[i] = k + 1; return r; }, []);
   const bootRanks = candidates.map(() => []);
   const vDraws = [];
-  const oDraws = [];
   for (let b = 0; b < (fixed ? 0 : MODEL.boot); b++) {
     const vb = fitValue(traded.map(() => traded[Math.floor(draw() * traded.length)]), valueSel.kept, ctx);
     const ob = fitOdds(peers.map(() => peers[Math.floor(draw() * peers.length)]), oddsSel.kept, ctx, oFit);
     vDraws.push(vb);
-    oDraws.push(ob);
     order(candidates.map(({ p }) => implied(vb, ob, p))).forEach((r, i) => bootRanks[i].push(r));
   }
 
@@ -395,7 +395,7 @@ function buildRadar(snapshot, fixed) {
     model: MODEL, as_of: snapshot.as_of, source: snapshot.source, floor_usd: snapshot.floor_usd, total: all.length, watchlist: snapshot.watchlist.length, peers: peers.length,
     rows, setAside, ledger: { comps: traded.length, trades: all.filter((p) => tokenState(p) === 'trades').length, recorded: all.filter((p) => tokenState(p) === 'recorded').length },
     tests: { flat, value: valueSel, base, odds: oddsSel, bands: q, honesty, wf_value: err.wf.length },
-    fits: { value: vFit, odds: oFit, value_terms: valueSel.kept, odds_terms: oddsSel.kept, value_coefs: coefs(vFit, spread(vDraws), valueSel.kept), odds_coefs: coefs(oFit, spread(oDraws), oddsSel.kept) },
+    fits: { value: vFit, odds: oFit, value_terms: valueSel.kept, odds_terms: oddsSel.kept, value_coefs: coefs(vFit, spread(vDraws), valueSel.kept) },
   };
 }
 
