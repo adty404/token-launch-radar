@@ -1,6 +1,6 @@
 /* Launch Radar page: refits the radar from data.js's raw snapshot, checks it against board.json (RADAR_BOARD), and
  * shows the headline tests, ledger and every term's held-out tests first, then the board, a model sandbox, the
- * set-aside list, a drawer per protocol and a command palette (Ctrl+K). State: URL hash. */
+ * set-aside list and a drawer per protocol. State: URL hash. */
 (function () {
 'use strict';
 const M = window.RadarModel;
@@ -100,9 +100,12 @@ function kpis() {
   const H = T.honesty;
   const farm = rows.filter((r) => r.plan.verdict === 'farm').length;
   const k = (title, big, sub) => `<div class="kpi"><span>${title}</span><b>${big}</b><span>${sub}</span></div>`;
-  return k('Value miss, walk-forward', times(vs.wf), `leave-one-out ${times(vs.loo)}; one flat multiple ${times(T.flat.wf)} / ${times(T.flat.loo)}`) +
+  const kept = (t, all) => `${t.kept.length}/${all.length}`;
+  return k('Watchlist covered', `${watched}/${radar.watchlist}`, `+${rows.length - watched} early finds under the floor; ${radar.setAside.length} set aside, each with a reason`) +
+    k('Value miss, walk-forward', times(vs.wf), `leave-one-out ${times(vs.loo)}; one flat multiple ${times(T.flat.wf)} / ${times(T.flat.loo)}`) +
     k('Range honesty', `${pc(H[0].wf)} / ${pc(H[1].wf)}`, 'later-listed caps in P25-P75 / P10-P90; stated 50% / 80%') +
     k('Token odds, Brier', `${f3(os.brier)} / ${f3(os.wf)}`, `k-fold / walk-forward; base rate ${f3(T.base.brier)} / ${f3(T.base.wf)}; AUC ${os.auc.toFixed(2)}`) +
+    k('Terms kept', `${kept(T.value, MD.value_terms)} &middot; ${kept(T.odds, MD.odds_terms)}`, 'value / odds: each beats both held-out tests; the placebo fails') +
     k('Worth farming', `${farm} of ${rows.length}`, `clear T-bill carry + ${M.usd(MD.farm_hour)}/hour at ${M.usd(Number(state.plan))}, ${state.wk} weeks`);
 }
 
@@ -110,6 +113,8 @@ function ledger() {
   return `<div class="acct panel"><div class="acct-head"><h2>Protocol accounting: all ${radar.total}</h2><span>${rows.length} ranked, ${L.trades + L.recorded} already record a token, ${radar.setAside.length} set aside with a reason</span></div>` +
     `<div class="ledger">${GROUPS.map(([l, n, c]) => `<i style="flex:${n};background:var(--${c})" title="${l}: ${n}"></i>`).join('')}</div>` +
     `<ul class="legend-list">${GROUPS.map(([l, n, c]) => `<li><i style="background:var(--${c})"></i>${l}<b class="num">${n}</b></li>`).join('')}</ul>` +
+    `<p class="verdict v-skip"><b>Never ranked, largest first:</b> ${radar.setAside.slice(0, 8).map((a) => `${esc(a.name)} ${M.usd(a.tvl_usd)} <i>${a.kind}</i>`).join(' &middot; ')}. ` +
+    'Each wraps, bridges or stakes a token that already trades, or is an exchange: none can launch one, so none is priced as a launch.</p>' +
     `<ul class="checks">${CHECKS.map(([ok, text]) => `<li class="${ok ? 'ok' : 'bad'}">${ok ? '&check;' : '&cross;'} ${esc(text)}</li>`).join('')}</ul></div>`;
 }
 
@@ -200,7 +205,26 @@ function evidence() {
     'Switch any term, the placebo included, to refit your own model in the sandbox.</p></div><div class="evidence">' +
     `<div class="panel">${table(`Value if launched: median miss, ${L.comps} priced comps`, ['Term', 'LOO', 'Walk-fwd', ''], vRows)}<p class="legend">Comps pass the rule's tests and own their token. Walk-forward prices the ${T.wf_value} latest-listed from those before.${size ? ` Doubling TVL multiplies value by ${times(2 ** size.b)}, not x2 (slope ${size.b.toFixed(2)} &plusmn; ${size.se.toFixed(2)}).` : ''}</p></div>` +
     `<div class="panel">${table(`Token odds: Brier (AUC), ${radar.peers} peers`, ['Term', 'K-fold', 'Walk-fwd', ''], oRows)}<p class="legend">Peers, token or not, pass the rule's tests and have no tokened sibling. Lower Brier is better.</p></div>` +
-    `<div class="panel">${table('Is the printed range honest?', ['Band', 'Stated', 'LOO', 'Walk-fwd'], hRows)}<p class="legend">Bands are leave-one-out error quantiles. ${MD.boot} bootstrap refits give rank ranges and &plusmn; s.e.</p></div></div>`;
+    `<div class="panel">${table('Is the printed range honest?', ['Band', 'Stated', 'LOO', 'Walk-fwd'], hRows)}<p class="legend">Bands are leave-one-out error quantiles. ${MD.boot} bootstrap refits give rank ranges and &plusmn; s.e.</p>${fitChart()}` +
+    `<p class="legend">Each dot is a priced comp: across, its cap predicted with it left out; up, its real cap over that prediction. Stripes: the printed P25-P75 and P10-P90 bands; green dots fall inside P25-P75.</p></div></div>`;
+}
+
+/** Each comp's real cap over its leave-one-out prediction, against that prediction, over the printed bands. */
+function fitChart() {
+  const pts = T.comps.map(([m, e]) => [Math.log10(m) - e / Math.LN10, e / Math.LN10]);
+  const xs = pts.map((p) => p[0]);
+  const x0 = Math.floor(Math.min(...xs));
+  const x1 = Math.ceil(Math.max(...xs));
+  const r = Math.ceil(Math.max(...pts.map((p) => Math.abs(p[1]))));
+  const X = (v) => (44 + ((v - x0) / (x1 - x0)) * 296).toFixed(1);
+  const Y = (v) => (78 - (v / r) * 70).toFixed(1);
+  const q = T.bands.map((e) => e / Math.LN10);
+  const stripe = (lo, hi, cls) => `<rect class="${cls}" x="44" width="296" y="${Y(hi)}" height="${(Y(lo) - Y(hi)).toFixed(1)}"/>`;
+  let ticks = '';
+  for (let v = x0; v <= x1; v++) ticks += `<text x="${X(v)}" y="164">$${10 ** (v - 6)}M</text>`;
+  for (let v = -r; v <= r; v++) ticks += `<text x="40" y="${+Y(v) + 3}" class="y">x${10 ** v}</text>`;
+  return `<svg class="fit" viewBox="0 0 360 168" role="img" aria-label="${pts.length} comps: real cap over held-out prediction, against the prediction">${stripe(q[0], q[3], 'p90')}${stripe(q[1], q[2], 'p50')}` +
+    `<line x1="44" x2="340" y1="${Y(0)}" y2="${Y(0)}"/>${pts.map(([x, y]) => `<circle cx="${X(x)}" cy="${Y(y)}" r="2.4"${y >= q[1] && y <= q[2] ? ' class="in"' : ''}/>`).join('')}${ticks}</svg>`;
 }
 
 function sandboxView() {
@@ -308,45 +332,9 @@ el('view').addEventListener('keydown', (e) => {
 });
 el('scrim').addEventListener('click', closeDrawer);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.p && !el('pal').open) closeDrawer();
-  if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); openPalette(); }
+  if (e.key === 'Escape' && state.p) closeDrawer();
 });
 
-/** Command palette: views, filters and every ranked protocol, filtered as you type; arrows and Enter pick. */
-const COMMANDS = [
-  ['Board', { tab: 'board' }], ['Model sandbox', { tab: 'sandbox' }], ['Set aside', { tab: 'aside' }],
-  ['Farm verdicts', { tab: 'board', verdict: 'farm' }], ['Watchlist only', { tab: 'board', scope: 'watchlist' }], ['Early finds only', { tab: 'board', scope: 'early' }],
-  ['Reset filters', CLEAR],
-].map(([label, run]) => ({ label, run, note: 'command' }));
-let hits = [];
-let pick = 0;
-function palette() {
-  const q = el('pal-q').value.trim().toLowerCase();
-  hits = COMMANDS.concat(rows.map((r) => ({ label: r.name, run: () => openDrawer(r.slug), note: `#${r.rank}, ${M.usd(r.implied_value_usd)}` })))
-    .filter((h) => h.label.toLowerCase().includes(q)).slice(0, 8);
-  pick = Math.min(pick, Math.max(0, hits.length - 1));
-  el('pal-list').innerHTML = hits.map((h, i) => `<li role="option" id="pal-${i}" data-i="${i}" aria-selected="${i === pick}">${esc(h.label)}<span>${esc(h.note)}</span></li>`).join('') || '<li class="empty">No match.</li>';
-  el('pal-q').setAttribute('aria-activedescendant', hits.length ? `pal-${pick}` : '');
-}
-function openPalette() {
-  el('pal-q').value = '';
-  pick = 0;
-  palette();
-  if (!el('pal').open) el('pal').showModal();
-}
-function runHit(i) {
-  const h = hits[i];
-  if (!h) return;
-  el('pal').close();
-  if (typeof h.run === 'function') h.run(); else update(h.run);
-}
-el('pal-open').onclick = openPalette;
-el('pal-q').oninput = () => { pick = 0; palette(); };
-el('pal-q').onkeydown = (e) => {
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick = (pick + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % Math.max(1, hits.length); palette(); }
-  if (e.key === 'Enter') { e.preventDefault(); runHit(pick); }
-};
-el('pal-list').onclick = (e) => { const li = e.target.closest('[data-i]'); if (li) runHit(+li.dataset.i); };
 window.addEventListener('hashchange', () => { state = readHash(); replan(); render(); });
 
 replan();

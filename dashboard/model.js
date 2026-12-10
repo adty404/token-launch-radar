@@ -165,8 +165,7 @@ function fitOdds(rows, terms, ctx, start) {
 const byListing = (a, b) => ((a.listed_at || '') < (b.listed_at || '') ? -1 : (a.listed_at || '') > (b.listed_at || '') ? 1 : a.slug < b.slug ? -1 : 1);
 const miss = (errs) => Math.exp(quantile(errs.map(Math.abs).sort((a, b) => a - b), 0.5));
 
-/** Held-out log errors: leave-one-out, and walk-forward (each later-listed token priced by a fit on those
- * listed before it). 'flat' is one median mcap/TVL multiple. */
+/** Held-out log errors: leave-one-out, and walk-forward (later listings priced by a fit on those before). */
 function valueErrors(traded, terms, ctx) {
   const err = (train, p) => Math.log(p.mcap_usd) - (terms === 'flat'
     ? Math.log(p.tvl_usd) + quantile(train.map((q) => Math.log(q.mcap_usd / q.tvl_usd)).sort((a, b) => a - b), 0.5)
@@ -191,8 +190,7 @@ function auc(scored) {
 }
 const brier = (scored) => sum(scored.map(([pr, y]) => (pr - y) ** 2)) / scored.length;
 
-/** Held-out odds: k-fold, and walk-forward (later-listed half in four blocks, each fit on all listed before).
- * Terms [] is the base rate. */
+/** Held-out odds: k-fold, and walk-forward (later half in four blocks, each fit on all before). [] is the base rate. */
 function testOdds(all, terms, ctx) {
   const score = (train, test) => { const b = fitOdds(train, terms, ctx); return test.map((p) => [sigmoid(dot(b, design(p, terms, ctx))), tokenState(p) !== 'none']); };
   const kf = [];
@@ -394,7 +392,7 @@ function buildRadar(snapshot, fixed) {
   return {
     model: MODEL, as_of: snapshot.as_of, source: snapshot.source, floor_usd: snapshot.floor_usd, total: all.length, watchlist: snapshot.watchlist.length, peers: peers.length,
     rows, setAside, ledger: { comps: traded.length, trades: all.filter((p) => tokenState(p) === 'trades').length, recorded: all.filter((p) => tokenState(p) === 'recorded').length },
-    tests: { flat, value: valueSel, base, odds: oddsSel, bands: q, honesty, wf_value: err.wf.length },
+    tests: { flat, value: valueSel, base, odds: oddsSel, bands: q, honesty, wf_value: err.wf.length, comps: traded.map((p, i) => [p.mcap_usd, err.loo[i]]) },
     fits: { value: vFit, odds: oFit, value_terms: valueSel.kept, odds_terms: oddsSel.kept, value_coefs: coefs(vFit, spread(vDraws), valueSel.kept) },
   };
 }

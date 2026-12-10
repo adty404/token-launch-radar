@@ -9,7 +9,7 @@
   --t-2xs:10.5px;--t-xs:11.5px;--t-sm:12px;--t-md:13px;--t-base:14px;--t-lg:18px;--t-xl:22px;--t-2xl:26px;
   --r-sm:4px;--r-md:6px;--r:8px;--r-pill:999px;--rule:2px;
   --glyph:24px;--dot:22px;--swatch:10px;--ledger-h:14px;--bar-w:72px;--bar-h:6px;--col-sub:260px;
-  --input-min:130px;--search-min:190px;--build-label:130px;--build-num:110px;--plan-indent:34px;--prose:1060px;--pal:560px;--page:1440px;--drawer:1200px;
+  --input-min:130px;--search-min:190px;--build-label:130px;--build-num:110px;--plan-indent:34px;--prose:1060px;--page:1440px;--drawer:1200px;
   --mono:ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
   --sans:-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, sans-serif;
   color-scheme:dark;
@@ -27,20 +27,13 @@ html,body{margin:0;background:var(--bg);color:var(--text);font:var(--t-base)/1.4
 .glyph .blip{fill:var(--signal);stroke:none}
 .meta{margin:0;color:var(--muted);font-size:var(--t-sm);display:flex;gap:var(--s4)}
 .meta b{color:var(--text);font-weight:500}
-.jump{display:flex;align-items:center;gap:var(--s5);margin-left:auto;color:var(--muted);cursor:pointer}
-.palette{width:min(var(--pal),90vw);margin-top:12vh;padding:0;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
-.palette::backdrop{background:var(--scrim)}
-#pal-q{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:var(--s3) var(--s4);font-size:var(--t-base)}
-.palette ul{list-style:none;margin:0;padding:var(--s1)}
-.palette li{display:flex;justify-content:space-between;gap:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r-md);cursor:pointer}
-.palette li[aria-selected='true']{background:var(--raise);box-shadow:inset var(--rule) 0 var(--signal)}
 
 main{padding:var(--s4) var(--s6) var(--s6);max-width:var(--page);margin:0 auto}
 .hero h1{margin:0 0 var(--s1);font-size:var(--t-2xl);line-height:1.2;font-weight:650}
 .hero h1 em{font-style:normal;color:var(--signal)}
 .formula,.note{margin:0 0 var(--s3);color:var(--muted);max-width:var(--prose)}
 .formula b{color:var(--text);font-weight:600}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2);margin-bottom:var(--s3)}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--s2);margin-bottom:var(--s3)}
 .kpi,.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:var(--s2) var(--s3)}
 .kpi span,.headline span,.totals span{display:block;color:var(--muted);font-size:var(--t-xs)}
 .kpi span:first-child,.filters label,th,.chip{text-transform:uppercase;letter-spacing:.06em;font-size:var(--t-2xs)}
@@ -65,11 +58,11 @@ main{padding:var(--s4) var(--s6) var(--s6);max-width:var(--page);margin:0 auto}
 .tabs{display:flex;gap:var(--s1);align-items:center;border-bottom:1px solid var(--line);margin-bottom:var(--s3)}
 .tabs button[role='tab']{background:none;border:0;border-bottom:var(--rule) solid transparent;color:var(--muted);font:500 var(--t-base) var(--sans);padding:var(--s2) var(--s3);cursor:pointer}
 .tabs button[aria-selected='true']{color:var(--text);border-bottom-color:var(--signal)}
-.tabs button span,.palette li span{font:var(--t-sm) var(--mono);color:var(--faint);margin-left:var(--s1)}
+.tabs button span{font:var(--t-sm) var(--mono);color:var(--faint);margin-left:var(--s1)}
 
 .filters{display:flex;flex-wrap:wrap;align-items:end;gap:var(--s2) var(--s3);margin-bottom:var(--s3)}
 .filters label{display:grid;gap:var(--s1);color:var(--muted)}
-.filters input,.filters select,.seg button,.jump,#pal-q,.close{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-in) var(--s3);font:var(--t-md) var(--sans);min-width:var(--input-min)}
+.filters input,.filters select,.seg button,.close{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-in) var(--s3);font:var(--t-md) var(--sans);min-width:var(--input-min)}
 .filters input[type='search']{min-width:var(--search-min)}
 .filters input[type='range']{padding:0;accent-color:var(--signal)}
 output{color:var(--text);text-transform:none}
@@ -117,6 +110,16 @@ td.rank{color:var(--muted)}
 .panel{margin:0;padding:var(--s3) var(--s4)}
 .drawer h3{margin:var(--s4) 0 var(--s2)}
 .legend{margin:0}
+.acct .verdict{margin:var(--s3) 0 0;color:var(--muted)}
+.verdict i{color:var(--down);font-style:normal}
+.fit{display:block;width:100%;margin:var(--s3) 0 var(--s1)}
+.fit circle{fill:var(--faint)}
+.fit .in{fill:var(--signal)}
+.fit .p50{fill:var(--signal-dim)}
+.fit .p90{fill:var(--line-soft)}
+.fit line{stroke:var(--muted);stroke-dasharray:3 3}
+.fit text{fill:var(--muted);font:9px var(--mono);text-anchor:middle}
+.fit .y{text-anchor:end}
 
 .scrim{position:fixed;inset:0;background:var(--scrim);z-index:4}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(var(--drawer), 100%);background:var(--panel);border-left:1px solid var(--line);z-index:5;overflow-y:auto;padding:var(--s5);box-shadow:var(--shadow)}
@@ -144,12 +147,13 @@ td.rank{color:var(--muted)}
 .plan li{counter-increment:step;position:relative;padding:0 0 var(--s2) var(--plan-indent);font-size:var(--t-md);line-height:1.5}
 .plan li::before{content:counter(step);position:absolute;left:0;top:0;width:var(--dot);height:var(--dot);line-height:var(--dot);border-radius:50%;background:var(--raise);color:var(--signal);font:600 var(--t-sm) var(--mono);text-align:center}
 .plan p{margin:0}
-.tag,kbd{display:inline-block;font:var(--t-xs)/1.5 var(--mono);color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:0 var(--r-md);margin-right:var(--s1)}
+.tag{display:inline-block;font:var(--t-xs)/1.5 var(--mono);color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:0 var(--r-md);margin-right:var(--s1)}
 .tag.cost{color:var(--amber)}
 
 @media (max-width: 900px) {
   main,.top{padding-left:var(--s4);padding-right:var(--s4)}
   .detail,.headline,.totals,.evidence{grid-template-columns:1fr}
   .kpis,.legend-list{grid-template-columns:repeat(2,1fr)}
+  .kpis{grid-template-columns:repeat(3,1fr)}
   .count{margin-left:0}
 }
